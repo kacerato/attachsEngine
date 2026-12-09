@@ -134,6 +134,12 @@ Linux, lavapipe, `astra_desktop --headless --scene dirt_road --gameplay-camera -
 
   Confirma a comparação anterior; a imagem continua equivalente.
 - `skin_dispatch_last_frame = 0`, `skin_skipped_last_frame = 0`: a cena não tem skin, então o F8 não foi exercitado em execução.
+- Testes nativos (`aether_tests`, Linux, clang + libc++, lld): **1757/1760**. As três falhas são de toque em widgets do editor e falham de forma determinística isoladas:
+  - `the_import_panel_measures_each_mesh_of_the_source_and_opens_its_card` (`test_editor_session.cpp:5555`);
+  - `inspector_clip_resource_command_accepts_loaded_clips_refuses_unknown_and_undoes` (`test_skinned_scene.cpp:708`);
+  - `files_multi_selection_edits_the_common_texture_profile_in_one_step` (`test_project_textures.cpp:393`).
+
+  `aether_tests` não liga `aether_render`, e esta entrega não altera `native/editor`, `native/ui`, `native/resources` nem esses testes. **Não foi conferido se já falhavam na base**: rodar no build host do PC antes de mesclar.
 - Com DRS ligada, o lavapipe derruba a resolução interna (664×368). É esperado num rasterizador por CPU e não é medida de desempenho.
 
 ## 6. Pendências
