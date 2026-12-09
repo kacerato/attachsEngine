@@ -124,7 +124,17 @@ Os links seguem o padrão de versão das referências anteriores do projeto. Nã
 
 ## 5. Rodadas desta revisão
 
-Preenchido pela execução local abaixo.
+Linux, lavapipe, `astra_desktop --headless --scene dirt_road --gameplay-camera --drs off --scale 1`, 1280×720, 30 quadros após 10 de aquecimento:
+
+- Sem `--shadow-d16`, o relatório registra `"shadow_depth": "D16"` e o log `[Shadow] … formato=D16`: o novo padrão está ativo.
+- D16 × D32 depois do bias escalado:
+  - diferença máxima de 12/255;
+  - 5 pixels acima de 8/255 (0,0005 %);
+  - diferença média de 0,0003.
+
+  Confirma a comparação anterior; a imagem continua equivalente.
+- `skin_dispatch_last_frame = 0`, `skin_skipped_last_frame = 0`: a cena não tem skin, então o F8 não foi exercitado em execução.
+- Com DRS ligada, o lavapipe derruba a resolução interna (664×368). É esperado num rasterizador por CPU e não é medida de desempenho.
 
 ## 6. Pendências
 
