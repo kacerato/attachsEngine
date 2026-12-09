@@ -116,7 +116,7 @@ inline constexpr std::array<ComponentBoolean, 31> particleSystemBooleans{{
   {"rotation_3d", "Rotação 3D",
    [](const ComponentValue &value)->bool{return static_cast<const ParticleSystem&>(value).rotation3D;},
    [](ComponentValue &value,bool next){static_cast<ParticleSystem&>(value).rotation3D=next;},
-   {.group="Principal", .unit="", .help="Giro em X, Y e Z: vale para malha e para os alinhamentos Mundo, Local e Velocidade", .capability="render.particles.billboard", .consumer="platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert"}},
+   {.group="Principal", .unit="", .help="Giro em X, Y e Z: vale para malha e para os alinhamentos Mundo, Local e Velocidade", .capability="render.particles.billboard", .consumer="render/instanced_particles.inl + rhi/shaders/particle_billboard.vert"}},
   {"size_separate_axes", "Eixos separados",
    [](const ComponentValue &value)->bool{return static_cast<const ParticleSystem&>(value).sizeSeparateAxes;},
    [](ComponentValue &value,bool next){static_cast<ParticleSystem&>(value).sizeSeparateAxes=next;},

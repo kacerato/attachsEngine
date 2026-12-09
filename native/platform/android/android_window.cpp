@@ -223,10 +223,28 @@ bool requestRenderFrameRate(ANativeWindow *window, float framesPerSecond) {
   // minSdk 26: resolver em runtime mantém o APK compatível. A função existe a
   // partir da API 30; abaixo disso o Choreographer/swapchain permanecem válidos.
   using SetFrameRate = int32_t (*)(ANativeWindow *, float, int8_t);
+  using SetFrameRateWithStrategy = int32_t (*)(ANativeWindow *, float, int8_t, int8_t);
   // O linker por namespace do Android não garante que símbolos de uma
   // dependência apareçam em RTLD_DEFAULT. Abrir libandroid explicitamente é
   // necessário em alguns OEMs, embora a função exista no nível de API.
   static void *libandroid = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+  constexpr int8_t CompatibilityDefault = 0;
+  // API 31+: CHANGE_FRAME_RATE_ALWAYS pede a troca de modo mesmo quando ela não
+  // é "transparente" para o usuário. Sem isso o voto de 120 Hz pode ser
+  // ignorado pela política do fabricante (POCO F7, 23/10/2026: pedido aceito
+  // com resultado=0 e VSYNC observado em 60,06 Hz). O pedido de modo da janela
+  // fica em DisplayRefresh.java; os dois caminhos convivem.
+  constexpr int8_t ChangeFrameRateAlways = 1;
+  auto setFrameRateWithStrategy = libandroid == nullptr ? nullptr :
+      reinterpret_cast<SetFrameRateWithStrategy>(dlsym(libandroid, "ANativeWindow_setFrameRateWithChangeStrategy"));
+  if (setFrameRateWithStrategy != nullptr) {
+    const int32_t result = setFrameRateWithStrategy(window, framesPerSecond, CompatibilityDefault,
+                                                    ChangeFrameRateAlways);
+    __android_log_print(result == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, LogTag,
+                        "[FramePolicy] solicitação da surface=%.0f Hz estratégia=sempre resultado=%d.",
+                        static_cast<double>(framesPerSecond), result);
+    if (result == 0) return true;
+  }
   auto setFrameRate = libandroid == nullptr ? nullptr : reinterpret_cast<SetFrameRate>(
       dlsym(libandroid, "ANativeWindow_setFrameRate"));
   if (setFrameRate == nullptr) {
@@ -236,7 +254,6 @@ bool requestRenderFrameRate(ANativeWindow *window, float framesPerSecond) {
                         error != nullptr ? error : "símbolo ausente");
     return false;
   }
-  constexpr int8_t CompatibilityDefault = 0;
   const int32_t result = setFrameRate(window, framesPerSecond, CompatibilityDefault);
   __android_log_print(result == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, LogTag,
                       "[FramePolicy] solicitação da surface=%.0f Hz resultado=%d.",

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/managed_functions.h"
+
 #include <cstdint>
 
 namespace ae::platform::android {
@@ -17,7 +19,7 @@ namespace ae::platform::android {
 // (hostfxr_close encerra o contexto de inicialização, não descarrega o
 // runtime) — shutdown() existe para o caso de falha durante initialize(),
 // não para um ciclo normal de destruição do app.
-class DotNetHost final {
+class DotNetHost final : public ae::platform::ManagedFunctions {
 public:
   DotNetHost() = default;
   ~DotNetHost();
@@ -46,7 +48,7 @@ public:
   bool initialize(const char *nativeLibraryDir, const char *dotnetRoot,
                   const char *runtimeConfigPath, const char *managedAssemblyPath);
   void shutdown();
-  bool isReady() const { return loadAssemblyAndGetFunctionPointer_ != nullptr; }
+  bool isReady() const override { return loadAssemblyAndGetFunctionPointer_ != nullptr; }
 
   // Stack-owned region for native event/render work. The vendored bionic VM is
   // Mono/SGen behind the CoreCLR hosting ABI and needs cooperative GC boundaries.
@@ -75,7 +77,7 @@ public:
   // ausência de um ponto de entrada específico é fatal ou apenas desativa
   // aquele caminho (mesmo padrão de retorno de handle inválido do resto do
   // shell, nunca exceção atravessando a fronteira C++/C#).
-  void *getManagedFunctionPointer(const char *typeName, const char *methodName);
+  void *getManagedFunctionPointer(const char *typeName, const char *methodName) override;
 
 private:
   void *(*enterNative_)(void **) = nullptr;

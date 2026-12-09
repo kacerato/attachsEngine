@@ -1,5 +1,5 @@
 #pragma once
-#include "platform/android/instanced_renderer.h"
+#include "render/instanced_renderer.h"
 #include "physics/water_simulation.h"
 
 #include <algorithm>
@@ -9,6 +9,8 @@
 #include <android/log.h>
 
 namespace ae::platform::android {
+
+using render::InstancedRenderer;
 // Sample owner only. Engine physics and renderer do not know these bodies.
 class OceanValidation final {
 public:

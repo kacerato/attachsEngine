@@ -13,13 +13,13 @@
 #include "rhi/resource.h"
 #include "rhi/upload_context.h"
 
-#include <android/asset_manager.h>
+#include "platform/asset_source.h"
 #include <atomic>
 #include <span>
 #include <string>
 #include <vector>
 
-namespace ae::platform::android {
+namespace ae::render {
 
 using EnvironmentLighting = renderer::EnvironmentLighting;
 
@@ -38,7 +38,7 @@ public:
   // comportamento de sempre; qualquer valor menor que o assado faz a grade ser
   // reindexada com salto. Ver renderer/water_grid.h.
   bool initialize(rhi::VulkanDevice &device, rhi::VulkanUploadContext &upload,
-                  AAssetManager *assets, bool forceTextureFallback,
+                  platform::AssetSource *assets, bool forceTextureFallback,
                   float waterDisplacementAllowance,
                   const std::atomic<bool> *cancel = nullptr,
                   const char *assetRoot = "dirt_road",
@@ -233,4 +233,4 @@ private:
   rhi::VulkanBuffer indices_;
 };
 
-} // namespace ae::platform::android
+} // namespace ae::render

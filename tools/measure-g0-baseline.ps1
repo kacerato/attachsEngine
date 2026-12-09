@@ -32,6 +32,8 @@ param(
     [switch]$LightMask,
     # G1: A/B do gather PCF (aether.shadow_gather=false volta às nove buscas filtradas).
     [switch]$NoShadowGather,
+    # Atlas de sombra D16 é o padrão desde 12/2026; isto mede o D32 anterior.
+    [switch]$NoShadowD16,
     # G2: LUT de gradação forçada mesmo no Neutro (aether.post_grading_force):
     # mede o custo da leitura 3D por pixel e a diferença de imagem contra o caminho sem LUT.
     [switch]$GradingLut,
@@ -126,6 +128,7 @@ try {
             if($GpuIsolation) { $launch+=@('--ei','aether.gpu_isolation',[string]$GpuIsolation) }
             $launch+=@('--ez','aether.post_fog_resolve',$(if($FogResolve){'true'}else{'false'}))
             $launch+=@('--ez','aether.shadow_gather',$(if($NoShadowGather){'false'}else{'true'}))
+            $launch+=@('--ez','aether.shadow_d16',$(if($NoShadowD16){'false'}else{'true'}))
             if(!$ProductDefaults) {
                 $launch+=@('--ez','aether.punctual_light_mask',$(if($LightMask){'true'}else{'false'}))
                 $launch+=@('--ez','aether.post_bloom_chain',$(if($BloomChain){'true'}else{'false'}))

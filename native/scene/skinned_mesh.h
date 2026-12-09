@@ -98,7 +98,7 @@ inline constexpr std::array<ComponentSlotNumber, 1> skinnedMeshSlotNumbers{{
      return true;
    },
    {"Blend shapes", "%", "0 é a forma base, 100 é o alvo inteiro", nullptr, nullptr, {},
-    "editor/editor_map_scene.cpp → pesos; platform/android/instanced_skinning.inl → compute"}}
+    "editor/editor_map_scene.cpp → pesos; render/instanced_skinning.inl → compute"}}
 }};
 inline const ComponentType SkinnedMesh::descriptor{
   "astra.render.skinned_mesh", 2, []() -> std::unique_ptr<ComponentValue> { return std::make_unique<SkinnedMesh>(); },

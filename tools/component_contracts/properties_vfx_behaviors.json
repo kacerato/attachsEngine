@@ -20,7 +20,7 @@
             "unit": "",
             "help": "Desligada, a linha não é desenhada",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -39,7 +39,7 @@
             "unit": "",
             "help": "Pontos em coordenadas da cena; desligado, seguem o objeto",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -58,7 +58,7 @@
             "unit": "",
             "help": "Liga o último ponto ao primeiro",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -77,7 +77,7 @@
             "unit": "",
             "help": "Uma segunda camada que rola em outra velocidade e recorta a imagem",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -113,7 +113,7 @@
             "unit": "",
             "help": "Quantos pontos da lista abaixo a linha usa",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -138,7 +138,7 @@
             "unit": "m",
             "help": "Posição do ponto 1",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -166,7 +166,7 @@
             "unit": "m",
             "help": "Posição do ponto 1",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -194,7 +194,7 @@
             "unit": "m",
             "help": "Posição do ponto 1",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -222,7 +222,7 @@
             "unit": "m",
             "help": "Posição do ponto 2",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -250,7 +250,7 @@
             "unit": "m",
             "help": "Posição do ponto 2",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -278,7 +278,7 @@
             "unit": "m",
             "help": "Posição do ponto 2",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -306,7 +306,7 @@
             "unit": "m",
             "help": "Posição do ponto 3",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -334,7 +334,7 @@
             "unit": "m",
             "help": "Posição do ponto 3",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -362,7 +362,7 @@
             "unit": "m",
             "help": "Posição do ponto 3",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -390,7 +390,7 @@
             "unit": "m",
             "help": "Posição do ponto 4",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -418,7 +418,7 @@
             "unit": "m",
             "help": "Posição do ponto 4",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -446,7 +446,7 @@
             "unit": "m",
             "help": "Posição do ponto 4",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -474,7 +474,7 @@
             "unit": "m",
             "help": "Posição do ponto 5",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -502,7 +502,7 @@
             "unit": "m",
             "help": "Posição do ponto 5",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -530,7 +530,7 @@
             "unit": "m",
             "help": "Posição do ponto 5",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -558,7 +558,7 @@
             "unit": "m",
             "help": "Posição do ponto 6",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -586,7 +586,7 @@
             "unit": "m",
             "help": "Posição do ponto 6",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -614,7 +614,7 @@
             "unit": "m",
             "help": "Posição do ponto 6",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -642,7 +642,7 @@
             "unit": "m",
             "help": "Posição do ponto 7",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -670,7 +670,7 @@
             "unit": "m",
             "help": "Posição do ponto 7",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -698,7 +698,7 @@
             "unit": "m",
             "help": "Posição do ponto 7",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -726,7 +726,7 @@
             "unit": "m",
             "help": "Posição do ponto 8",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -754,7 +754,7 @@
             "unit": "m",
             "help": "Posição do ponto 8",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -782,7 +782,7 @@
             "unit": "m",
             "help": "Posição do ponto 8",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -813,7 +813,7 @@
             "unit": "m",
             "help": "Largura no primeiro ponto",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -842,7 +842,7 @@
             "unit": "m",
             "help": "Largura no último ponto",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -868,7 +868,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -894,7 +894,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -920,7 +920,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -946,7 +946,7 @@
             "unit": "",
             "help": "Alfa",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -972,7 +972,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -998,7 +998,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1024,7 +1024,7 @@
             "unit": "",
             "help": "Cor linear (HDR permitido)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1050,7 +1050,7 @@
             "unit": "",
             "help": "Alfa",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1079,7 +1079,7 @@
             "unit": "m",
             "help": "Zero estica a imagem pela linha; um comprimento repete a imagem a cada trecho",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1107,7 +1107,7 @@
             "unit": "×",
             "help": "Multiplica a cor (HDR): acima de 1 a linha brilha",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1136,7 +1136,7 @@
             "unit": "/s",
             "help": "A imagem corre pela linha (repetições por segundo)",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1165,7 +1165,7 @@
             "unit": "/s",
             "help": "A imagem corre de uma borda à outra da faixa",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             }
@@ -1194,7 +1194,7 @@
             "unit": "×",
             "help": "Repetições do ruído por repetição da imagem",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -1225,7 +1225,7 @@
             "unit": "",
             "help": "0 só mistura; 1 o ruído apaga onde é escuro",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -1256,7 +1256,7 @@
             "unit": "/s",
             "help": "Rolagem do ruído pela linha",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },
@@ -1288,7 +1288,7 @@
             "unit": "/s",
             "help": "Rolagem do ruído através da faixa",
             "capability": "render.lines",
-            "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+            "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
             "invalidates": {
               "cpp": "Invalidate::Draw"
             },

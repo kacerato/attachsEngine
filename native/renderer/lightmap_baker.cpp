@@ -98,6 +98,8 @@ public:
     auto body = [&]() {
 #if defined(__linux__) || defined(__ANDROID__)
       if (lowPriority_) setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
+#else
+      (void)lowPriority_; // Windows: o bake roda na prioridade padrão da thread
 #endif
       for (;;) {
         if (cancel.load(std::memory_order_relaxed)) return;

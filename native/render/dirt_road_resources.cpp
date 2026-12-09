@@ -1,6 +1,6 @@
-#include "platform/android/dirt_road_resources.h"
+#include "render/dirt_road_resources.h"
 
-#include "platform/android/android_texture_loader.h"
+#include "render/texture_asset_loader.h"
 #include "renderer/spatial_render_chunks.h"
 #include "renderer/environment_map.h"
 #include "renderer/water_authoring_geometry.h"
@@ -8,7 +8,7 @@
 #include "renderer/texture_payload.h"
 #include "resources/image_decode.h"
 
-#include <android/log.h>
+#include "platform/log.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -17,7 +17,7 @@
 #include <cmath>
 #include <limits>
 
-namespace ae::platform::android {
+namespace ae::render {
 namespace {
 constexpr const char *LogTag = "Aether.Android";
 constexpr u64 Megabyte = 1024ull * 1024;
@@ -128,7 +128,7 @@ void decimateWaterGrid(renderer::SpatialRenderChunks &chunks,
     if (!renderer::decimateWaterGridIndices(baked, step, base,
                                             chunks.indices.data() + draw.firstIndex,
                                             draw.indexCount, written)) continue;
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[Water] grade %u seg -> %u seg (salto %u): %u indices, %.0f%% do original.",
         baked, baked / step, step, static_cast<u32>(written),
         100.0 * static_cast<double>(written) / static_cast<double>(draw.indexCount));
@@ -139,7 +139,7 @@ void decimateWaterGrid(renderer::SpatialRenderChunks &chunks,
 } // namespace
 
 bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadContext &upload,
-                                   AAssetManager *assets, bool forceTextureFallback,
+                                   platform::AssetSource *assets, bool forceTextureFallback,
                                    float waterDisplacementAllowance,
                                    const std::atomic<bool> *cancel,
                                    const char *assetRoot,
@@ -149,13 +149,13 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
   std::vector<u8> packageBytes;
   char assetPath[160]{};
   std::snprintf(assetPath, sizeof(assetPath), "%s/scene.aemap", assetRoot);
-  if (!readAndroidAsset(assets, assetPath, packageBytes, cancel)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[DirtRoad] scene.aemap ausente ou truncado.");
+  if (!platform::readAsset(assets, assetPath, packageBytes, cancel)) {
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[DirtRoad] scene.aemap ausente ou truncado.");
     return false;
   }
   renderer::MapPackageView package;
   if (!renderer::decodeMapPackage(packageBytes, package)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[DirtRoad] pacote AEMAP inválido.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[DirtRoad] pacote AEMAP inválido.");
     return false;
   }
   header_ = package.header;
@@ -163,7 +163,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
   textureRecords_.assign(package.textures.begin(), package.textures.end());
   materials_.assign(package.materials.begin(), package.materials.end());
   if (!renderer::buildStaticCollisionMesh(package, collisionMesh_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
                         "[DirtRoad] falha ao construir colisão estática mundial.");
     return false;
   }
@@ -171,7 +171,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
   renderer::SpatialRenderChunkSettings chunkSettings{};
   chunkSettings.waterDisplacementAllowance = waterDisplacementAllowance;
   if (!renderer::buildSpatialRenderChunks(package, chunkSettings, renderChunks)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
                         "[DirtRoad] falha ao construir render chunks espaciais.");
     return false;
   }
@@ -242,8 +242,8 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
       sampling.maxAnisotropy = samplerAnisotropy_;
     }
     if (filter.mipEnabled) sampling.mipLodBias = samplerMipLodBias_;
-    AndroidTextureResidency resident;
-    if (!loadAndroidTexture(device, upload, assets, name, maxDimension, perTextureBudget,
+    AssetTextureResidency resident;
+    if (!loadAssetTexture(device, upload, assets, name, maxDimension, perTextureBudget,
                             sampling, filter.mipEnabled, images_[index], samplers_[index], cancel, "DirtRoad",
                             textureResidencyMipBias_,&resident)) {
       packageTextureResidency_.fullyApplied=false;
@@ -257,9 +257,9 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
   }
   std::vector<u8> environmentBytes;
   std::snprintf(assetPath, sizeof(assetPath), "%s/environment.aeenv", assetRoot);
-  if (!readAndroidAsset(assets, assetPath, environmentBytes, cancel) ||
+  if (!platform::readAsset(assets, assetPath, environmentBytes, cancel) ||
       !decodeEnvironment(environmentBytes, environmentLighting_, environmentMapDescription_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Environment] Metadados AEEN inválidos.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Environment] Metadados AEEN inválidos.");
     return false;
   }
   rhi::SamplerDesc environmentSampling{};
@@ -269,7 +269,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
   environmentSampling.addressU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
   environmentSampling.addressV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
   std::snprintf(assetPath, sizeof(assetPath), "%s/environment.aetex", assetRoot);
-  if (!loadAndroidTexture(device, upload, assets, assetPath, maxDimension,
+  if (!loadAssetTexture(device, upload, assets, assetPath, maxDimension,
                           128 * Megabyte, environmentSampling, true, environmentImage_,
                           environmentSampler_, cancel, "Environment")) return false;
   if (environmentMapDescription_.hasPrefilteredSpecular()) {
@@ -280,7 +280,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
     specularSampling.addressU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     specularSampling.addressV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     std::snprintf(assetPath, sizeof(assetPath), "%s/environment-specular.aetex", assetRoot);
-    if (!loadAndroidTexture(device, upload, assets, assetPath,
+    if (!loadAssetTexture(device, upload, assets, assetPath,
                             std::min(maxDimension, environmentMapDescription_.specularWidth),
                             8 * Megabyte, specularSampling, true, environmentSpecularImage_,
                             environmentSpecularSampler_, cancel, "Environment/Specular")) return false;
@@ -293,12 +293,12 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
     brdfSampling.addressU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     brdfSampling.addressV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     std::snprintf(assetPath, sizeof(assetPath), "%s/environment-brdf.aetex", assetRoot);
-    if (!loadAndroidTexture(device, upload, assets, assetPath,
+    if (!loadAssetTexture(device, upload, assets, assetPath,
                             std::min(maxDimension, environmentMapDescription_.brdfWidth),
                             2 * Megabyte, brdfSampling, true, environmentBrdfImage_,
                             environmentBrdfSampler_, cancel, "Environment/BRDF")) return false;
   }
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[Environment] projection=%s specular=%ux%u/%u brdf=%ux%u split_sum=%s",
       environmentMapDescription_.specularProjection == renderer::EnvironmentProjection::Octahedral
           ? "octahedral" : "equirectangular",
@@ -306,7 +306,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
       environmentMapDescription_.specularMipLevels, environmentMapDescription_.brdfWidth,
       environmentMapDescription_.brdfHeight,
       environmentMapDescription_.hasSplitSumBrdf() ? "true" : "false");
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[DirtRoad] ready assets=%s source_draws=%u render_chunks=%zu materials=%u textures=%u triangles=%u encoding=%s load_ms=%.3f",
       assetRoot, header_.drawCount, draws_.size(), header_.materialCount, header_.textureCount,
       header_.triangleCount,
@@ -647,7 +647,7 @@ bool DirtRoadResources::initializePrimitives(rhi::VulkanDevice &device,rhi::Vulk
   rhi::SamplerDesc sampler{};
   if(!environmentSampler_.initialize(device.handle(),sampler)) return false;
   header_={};header_.vertexStride=renderer::MapVertexStride;packageFingerprint_=0;
-  __android_log_print(ANDROID_LOG_INFO,LogTag,"[Authoring] primitive_library=1 packages=0 water=0 authored_objects=0");
+  platform::logPrint(platform::LogLevel::Info,LogTag,"[Authoring] primitive_library=1 packages=0 water=0 authored_objects=0");
   return true;
 }
 
@@ -703,4 +703,4 @@ void DirtRoadResources::shutdown() {
   pickingVertices_.clear();pickingIndices_.clear();
 }
 
-} // namespace ae::platform::android
+} // namespace ae::render

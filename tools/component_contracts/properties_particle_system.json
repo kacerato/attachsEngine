@@ -1947,7 +1947,7 @@
             "group": "Renderização",
             "unit": "s",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Comprimento extra por m/s",
             "visible": {
               "cpp": "particleStretched"
@@ -1972,7 +1972,7 @@
             "group": "Renderização",
             "unit": "×",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Comprimento em tamanhos de partícula",
             "visible": {
               "cpp": "particleStretched"
@@ -1997,7 +1997,7 @@
             "group": "Renderização",
             "unit": "m",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Desloca o sistema na ordem entre sistemas; positivo desenha antes (atrás)"
           }
         },
@@ -2019,7 +2019,7 @@
             "group": "Renderização",
             "unit": "",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Fração da altura da tela; limita o custo de partículas perto da câmera"
           }
         },
@@ -5545,7 +5545,7 @@
             "group": "Principal",
             "unit": "",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Giro em X, Y e Z: vale para malha e para os alinhamentos Mundo, Local e Velocidade"
           }
         },
@@ -5836,7 +5836,7 @@
             "group": "Renderização",
             "unit": "",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Billboard encara a câmera; esticado alonga na direção da velocidade"
           }
         },
@@ -5850,7 +5850,7 @@
             "group": "Renderização",
             "unit": "",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Ordem das partículas deste sistema na mistura"
           }
         },
@@ -6351,7 +6351,7 @@
             "group": "Renderização",
             "unit": "",
             "capability": "render.particles.billboard",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_billboard.vert",
             "help": "Vista: encara a câmera; Mundo: eixos da cena; Local: eixos do objeto; Velocidade: segue o movimento",
             "visible": {
               "cpp": "particleAlignable"
@@ -6368,7 +6368,7 @@
             "group": "Renderização",
             "unit": "",
             "capability": "render.particles.mesh",
-            "consumer": "platform/android/instanced_particles.inl + rhi/shaders/particle_mesh.vert",
+            "consumer": "render/instanced_particles.inl + rhi/shaders/particle_mesh.vert",
             "help": "Malha embutida de cada partícula; uma Malha do projeto escolhida abaixo tem prioridade",
             "visible": {
               "cpp": "particleMeshMode"

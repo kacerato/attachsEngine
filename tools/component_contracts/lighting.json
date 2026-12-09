@@ -38,7 +38,7 @@
       "type": "ReflectionProbe",
       "name": "Sonda de reflexo",
       "description": "Captura a cena num cubemap: metal e vidro refletem o cômodo em vez do céu",
-      "consumer": "renderer/reflection_probes.cpp → atlas de sondas; platform/android/instanced_probes.inl → captura",
+      "consumer": "renderer/reflection_probes.cpp → atlas de sondas; render/instanced_probes.inl → captura",
       "capability": "render.probe.reflection",
       "invalidates": {
         "cpp": "Invalidate::Probes"
@@ -53,7 +53,7 @@
       "type": "LightProbeGroup",
       "name": "Grupo de sondas de luz",
       "description": "Pontos que guardam a luz da cena para iluminar objetos que se movem",
-      "consumer": "renderer/light_probes.cpp → SH L2 por desenho; platform/android/instanced_probes.inl → bake",
+      "consumer": "renderer/light_probes.cpp → SH L2 por desenho; render/instanced_probes.inl → bake",
       "capability": "render.probe.irradiance",
       "invalidates": {
         "cpp": "Invalidate::Probes"

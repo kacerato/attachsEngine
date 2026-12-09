@@ -18,13 +18,13 @@ bool InstancedRenderer::createTemporalInputResources() {
   temporalMasksActive_ = false;
   if(!temporalInputsActive_) return true;
   if(!rhiDevice_->deviceFeatures().independentBlend) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,
+    platform::logPrint(platform::LogLevel::Warn,LogTag,
         "[Temporal] sem independentBlend: máscaras R8 desligadas; reatividade usa a cobertura do alpha da cena.");
     return true;
   }
   // Blend MAX nas duas máscaras: o anexo precisa aceitar blend, não só escrita.
   if(!formatSupportsColorTarget(physicalDevice_,VK_FORMAT_R8_UNORM)) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,
+    platform::logPrint(platform::LogLevel::Warn,LogTag,
         "[Temporal] R8 sem blend neste aparelho; reatividade usa a cobertura do alpha da cena.");
     return true;
   }
@@ -52,7 +52,7 @@ bool InstancedRenderer::createMotionResources() {
   motionVectorsActive_=false;
   if(!temporalInputsActive_ || !dirtRoadPreview_) return true;
   if(!formatSupportsColorTarget(physicalDevice_,VK_FORMAT_R16G16_SFLOAT)) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[Temporal] RG16F indisponível; vetor de movimento desligado.");
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[Temporal] RG16F indisponível; vetor de movimento desligado.");
     return true;
   }
 
@@ -248,7 +248,7 @@ bool InstancedRenderer::createMotionResources() {
     if(!packed || vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&skinned,nullptr,
                                             &motionSkinnedPipeline_)!=VK_SUCCESS) {
       motionSkinnedPipeline_=VK_NULL_HANDLE;
-      __android_log_print(ANDROID_LOG_WARN,LogTag,"[Motion] variante de skin indisponível; corpos usam vetor rígido.");
+      platform::logPrint(platform::LogLevel::Warn,LogTag,"[Motion] variante de skin indisponível; corpos usam vetor rígido.");
     }
   }
   // Tela cheia, sem teste de profundidade: todo pixel recebe o movimento de câmera.

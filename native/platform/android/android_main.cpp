@@ -39,7 +39,8 @@
 #include "platform/android/android_window.h"
 #include "platform/android/dotnet_assets.h"
 #include "platform/android/dotnet_host.h"
-#include "platform/android/instanced_renderer.h"
+#include "render/instanced_renderer.h"
+#include "platform/android/android_asset_source.h"
 #include "platform/android/ocean_validation.h"
 #include "editor/editor_water_play.h"
 #include "platform/android/lifecycle_trace.h"
@@ -135,7 +136,9 @@ struct AndroidShell final {
   AdpfFrameSample pendingAdpfFrame{};
   ae::platform::android::AndroidThermalMonitor thermalMonitor;
   ae::platform::android::AndroidVulkanSurface vulkanSurface;
-  ae::platform::android::InstancedRenderer instancedRenderer;
+  ae::render::InstancedRenderer instancedRenderer;
+  // Assets do APK vistos pelo renderer portátil (render/), que não conhece AAssetManager.
+  ae::platform::android::AndroidAssetSource apkAssets{nullptr};
   bool instancedRendererReady = false;
   // S2: última revisão dos parâmetros de streaming entregue ao renderer (o
   // objeto do renderer sobrevive às reconstruções, e os parâmetros com ele).
@@ -1522,7 +1525,7 @@ void resolveRenderingPolicyForDevice(AndroidShell &shell, float displayHz) {
   capabilities.displayHz = displayHz;
   // G6-B: Arm ASR e AMD FSR 2 dependem de recursos que o device habilitou; a
   // política recusa com o motivo em vez de trocar de algoritmo em silêncio.
-  ae::platform::android::InstancedRenderer::probeTemporalUpscalers(device, capabilities.armAsr, capabilities.fsr2);
+  ae::render::InstancedRenderer::probeTemporalUpscalers(device, capabilities.armAsr, capabilities.fsr2);
   __android_log_print(ANDROID_LOG_INFO, LogTag, "[TemporalUpscaler] arm-asr=%s fsr2=%s",
                       ae::renderer::temporalUpscalerAvailabilityName(capabilities.armAsr),
                       ae::renderer::temporalUpscalerAvailabilityName(capabilities.fsr2));
@@ -1674,7 +1677,7 @@ bool rebuildInstancedRenderer(AndroidShell &shell) {
     shell.rendererInitialization=std::async(std::launch::async,[&shell] {
       return shell.instancedRenderer.initialize(shell.vulkanSurface.device(),shell.vulkanSurface.swapchain(),
           shell.dotNetHost,shell.independentWorkspace ? 1 : ScenePreviewCapacity,
-          !shell.dirtRoadPreview && !shell.independentWorkspace,shell.app->activity->assetManager,
+          !shell.dirtRoadPreview && !shell.independentWorkspace,&shell.apkAssets,
           shell.forceTextureFallback,&shell.cancelRendererInitialization,shell.dirtRoadPreview,
           shell.oceanPreview ? "ocean" : "dirt_road",shell.independentWorkspace);
     });
@@ -1685,7 +1688,7 @@ bool rebuildInstancedRenderer(AndroidShell &shell) {
   shell.instancedRendererReady = shell.instancedRenderer.initialize(
       shell.vulkanSurface.device(), shell.vulkanSurface.swapchain(), shell.dotNetHost,
       shell.scenePreview ? ScenePreviewCapacity : PocAInstanceCount, shell.scenePreview,
-      shell.materialPreview ? shell.app->activity->assetManager : nullptr, shell.forceTextureFallback);
+      shell.materialPreview ? &shell.apkAssets : nullptr, shell.forceTextureFallback);
   if (shell.instancedRendererReady) applyThermalRenderingPolicy(shell, true);
   else shell.instancedRenderer.shutdown();
   return shell.instancedRendererReady;
@@ -2283,6 +2286,7 @@ void android_main(android_app *app) {
   const auto shellStorage=std::make_unique<AndroidShell>();
   AndroidShell &shell=*shellStorage;
   shell.app = app;
+  shell.apkAssets.reset(app->activity->assetManager);
   shell.editorSession.setAudioFocus(false);
   shell.editorSession.setAudioOutput(ae::runtime::SceneAudio::Output::Device);
   // Haptics de gameplay: o serviço real do sistema; sem vibrador, a chamada recusa.
@@ -2499,6 +2503,9 @@ void android_main(android_app *app) {
   }
   shell.instancedRenderer.setShadowGatherEnabled(ae::platform::android::readBooleanLaunchOption(
       app->activity, "aether.shadow_gather", true));
+  // F1.3: atlas de sombra em D16. A opção sobrepõe o padrão do renderer para A/B.
+  shell.instancedRenderer.setShadowDepth16Enabled(ae::platform::android::readBooleanLaunchOption(
+      app->activity, "aether.shadow_d16", shell.instancedRenderer.shadowDepth16Enabled()));
   __android_log_print(ANDROID_LOG_INFO, LogTag, "[ShadowGather] %s",
                       shell.instancedRenderer.shadowGatherEnabled() ? "gather 4" : "busca 3x3");
   applyRuntimeControls(shell);
@@ -4075,7 +4082,7 @@ void android_main(android_app *app) {
         }
         shell.editorSession.takeProbeCaptureRequests(shell.probeRequests);
         for(const auto &request:shell.probeRequests) {
-          ae::platform::android::InstancedRenderer::ProbeCaptureRequest capture{};
+          ae::render::InstancedRenderer::ProbeCaptureRequest capture{};
           capture.id=request.id;capture.kind=request.kind;capture.objectId=request.objectId;capture.instance=request.instance;
           std::copy(request.position,request.position+3,capture.position);capture.resolution=request.resolution;
           capture.nearClip=request.nearClip;capture.farClip=request.farClip;capture.cullingMask=request.cullingMask;
@@ -4088,7 +4095,7 @@ void android_main(android_app *app) {
           }
         }
         {
-          ae::platform::android::InstancedRenderer::ProbeCaptureResult captured;
+          ae::render::InstancedRenderer::ProbeCaptureResult captured;
           while(shell.instancedRenderer.takeProbeCaptureResult(captured)) {
             ae::editor::EditorProbeCaptureResult result;
             result.id=captured.id;result.kind=captured.kind;result.success=captured.success;result.error=std::move(captured.error);

@@ -63,7 +63,7 @@ bool InstancedRenderer::createAutoExposureResources() {
       limits.maximumPushConstantBytes>=sizeof(AutoExposurePush) &&
       properties.limits.maxComputeSharedMemorySize>=512;
   if(!computeReady) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,
+    platform::logPrint(platform::LogLevel::Warn,LogTag,
         "[AutoExposure] Compute 16x16, 512 B shared ou push constants indisponíveis.");
     return true;
   }
@@ -72,7 +72,7 @@ bool InstancedRenderer::createAutoExposureResources() {
   pipelineLayout.setLayoutCount=1;pipelineLayout.pSetLayouts=&autoExposureSetLayout_;
   pipelineLayout.pushConstantRangeCount=1;pipelineLayout.pPushConstantRanges=&push;
   if(vkCreatePipelineLayout(device_,&pipelineLayout,nullptr,&autoExposurePipelineLayout_)!=VK_SUCCESS) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[AutoExposure] Pipeline compute indisponível.");
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[AutoExposure] Pipeline compute indisponível.");
     return true;
   }
   const u32 *codes[]{rhi::shaders::kExposure_HistogramCompSpirv,
@@ -82,7 +82,7 @@ bool InstancedRenderer::createAutoExposureResources() {
   for(u32 i=0;i<2;++i) {
     VkShaderModule module=createShaderModule(device_,codes[i],bytes[i]);
     if(!module) {
-      __android_log_print(ANDROID_LOG_WARN,LogTag,"[AutoExposure] Shader compute indisponível.");
+      platform::logPrint(platform::LogLevel::Warn,LogTag,"[AutoExposure] Shader compute indisponível.");
       break;
     }
     VkComputePipelineCreateInfo pipeline{};pipeline.sType=VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
@@ -94,7 +94,7 @@ bool InstancedRenderer::createAutoExposureResources() {
                                             &autoExposurePipelines_[i])==VK_SUCCESS;
     vkDestroyShaderModule(device_,module,nullptr);
     if(!ok) {
-      __android_log_print(ANDROID_LOG_WARN,LogTag,"[AutoExposure] Pipeline compute indisponível.");
+      platform::logPrint(platform::LogLevel::Warn,LogTag,"[AutoExposure] Pipeline compute indisponível.");
       break;
     }
   }
@@ -273,7 +273,7 @@ bool InstancedRenderer::recordAutoExposure(u32 index,const renderer::SceneEnviro
      view.state.mappedData() && memoryAllocator_->invalidateBuffer(view.state)) {
     // Leitura de quadros anteriores (sem espera): basta para calibrar limites.
     const auto *values=static_cast<const float*>(view.state.mappedData());
-    __android_log_print(ANDROID_LOG_INFO,LogTag,
+    platform::logPrint(platform::LogLevel::Info,LogTag,
         "[AutoExposure] modo=%u medicao=%u medido=%.2f EV100 adaptado=%.2f limites=[%.1f, %.1f] comp=%.2f",
         static_cast<u32>(look.exposureMode),static_cast<u32>(look.exposureMetering),
         static_cast<double>(values[2]),static_cast<double>(values[1]),

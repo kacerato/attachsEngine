@@ -342,7 +342,7 @@ AE_TEST(cached_shadow_flag_keeps_the_cloud_thickness) {
     std::ifstream in(std::filesystem::path(AETHER_REPOSITORY_ROOT) / relative, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), {});
   };
-  const auto renderer = text("native/platform/android/instanced_renderer.cpp");
+  const auto renderer = text("native/render/instanced_renderer.cpp");
   const auto lighting = text("native/rhi/shaders/environment_lighting.glsl");
   AE_EXPECT_TRUE(!renderer.empty() && !lighting.empty(), "fontes do renderer e do shader");
   AE_EXPECT_TRUE(renderer.find("cloudShadow[1] =") == std::string::npos &&

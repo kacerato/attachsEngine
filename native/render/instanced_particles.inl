@@ -71,7 +71,7 @@ bool InstancedRenderer::createParticleResources() {
   // Sem profundidade armazenada o passe não teria contra o que testar: a cena
   // segue sem partículas e o motivo vai para o log (capacidade DeviceLimited).
   if (!frameAttachmentPolicy_.depthStored) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[Particles] profundidade da cena não é armazenada; partículas desligadas.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[Particles] profundidade da cena não é armazenada; partículas desligadas.");
     return true;
   }
   auto resources = std::make_unique<ParticleResources>();
@@ -384,7 +384,7 @@ bool InstancedRenderer::createParticleResources() {
   }
   p.stats.softAvailable = p.softAvailable;
   particles_ = resources.release();
-  __android_log_print(ANDROID_LOG_INFO, LogTag, "[Particles] passe pronto: atlas %ux%u, suave=%s, timestamps=%s.",
+  platform::logPrint(platform::LogLevel::Info, LogTag, "[Particles] passe pronto: atlas %ux%u, suave=%s, timestamps=%s.",
                       atlas.size, atlas.size, p.softAvailable ? "sim" : "não", p.timestamps ? "sim" : "não");
   return true;
 }

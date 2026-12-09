@@ -1,7 +1,7 @@
-#include "platform/android/instanced_renderer.h"
-#include <android/log.h>
+#include "render/instanced_renderer.h"
+#include "platform/log.h"
 
-namespace ae::platform::android {
+namespace ae::render {
 namespace {
 std::vector<rhi::WaterSpectralMode> makeModes(const renderer::WaterCascadeSpectrum &cascade) {
   const auto &s=cascade.settings.spectrum;
@@ -60,13 +60,13 @@ bool InstancedRenderer::createSpectralWaterResources() {
   if(!ready) {
     for(auto &cascade:*waterSpectralCompute_) cascade.shutdown();
     spectralWaterBoundsExpansion_=0;
-    __android_log_print(ANDROID_LOG_WARN,"Aether.Android","[WaterFFT] unavailable; analytical provider retained");
+    platform::logPrint(platform::LogLevel::Warn,"Aether.Android","[WaterFFT] unavailable; analytical provider retained");
     return true;
   }
   spectralWaterCount_=static_cast<u32>(spectra.size());
   spectralWaterBoundsExpansion_=displacementBound(spectra);
   ++waterSpectrumRevision_;
-  __android_log_print(ANDROID_LOG_INFO,"Aether.Android",
+  platform::logPrint(platform::LogLevel::Info,"Aether.Android",
     "[WaterFFT] spectral provider active cascades=%u buffer_bytes=%llu bounds=%.3f slopes=%s",
     spectralWaterCount_,static_cast<unsigned long long>(renderer::waterCascadeGpuBufferBytes(waterCascadeSettings_)),
     static_cast<double>(spectralWaterBoundsExpansion_),
@@ -123,7 +123,7 @@ bool InstancedRenderer::reconfigureWaterCascades(
     release();
     waterCascadeSettings_.assign(settings.begin(),settings.end());waterCascadeBufferBudget_=budget;
     spectralWaterBoundsExpansion_=displacementBound(spectra);++waterSpectrumRevision_;
-    __android_log_print(ANDROID_LOG_INFO,"Aether.Android","[WaterFFT] estrutura reconstruida cascades=%u N=%u bytes=%llu",
+    platform::logPrint(platform::LogLevel::Info,"Aether.Android","[WaterFFT] estrutura reconstruida cascades=%u N=%u bytes=%llu",
       spectralWaterCount_,settings[0].spectrum.resolution,
       static_cast<unsigned long long>(renderer::waterCascadeGpuBufferBytes(settings)));
     return true;
@@ -145,7 +145,7 @@ bool InstancedRenderer::reconfigureWaterCascades(
     bool rollback=true;
     for(usize restored=0;restored<=index;++restored)
       rollback&=(*waterSpectralCompute_)[restored].updateModes(previousModes[restored]);
-    __android_log_print(ANDROID_LOG_ERROR,"Aether.Android",
+    platform::logPrint(platform::LogLevel::Error,"Aether.Android",
       "[WaterFFT] reconfiguracao falhou na cascata=%zu rollback=%s.",
       index,rollback?"ok":"FALHOU");
     return false;
@@ -154,7 +154,7 @@ bool InstancedRenderer::reconfigureWaterCascades(
   waterCascadeBufferBudget_=budget;
   spectralWaterBoundsExpansion_=displacementBound(nextSpectra);
   ++waterSpectrumRevision_;
-  __android_log_print(ANDROID_LOG_INFO,"Aether.Android",
+  platform::logPrint(platform::LogLevel::Info,"Aether.Android",
     "[WaterFFT] espectro reconfigurado revisao=%llu vento=%.2f fetch=%.0f profundidade=%.1f swell=%.2f spread=%.2f.",
     static_cast<unsigned long long>(waterSpectrumRevision_),
     static_cast<double>(settings[0].spectrum.windSpeed),

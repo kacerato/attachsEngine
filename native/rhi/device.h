@@ -131,6 +131,16 @@ public:
                   IVulkanPresentationScheduler *presentationScheduler = nullptr);
   void shutdown();
 
+  // Modo de apresentação pedido; chamar antes de initialize/recreate. FIFO é
+  // o padrão (vsync, sempre suportado; o Android usa com Swappy). O desktop
+  // pede MAILBOX (120 Hz sem tearing e sem esperar o vsync quando sobra
+  // tempo) ou IMMEDIATE (bancada: mede o custo real do quadro). Se a surface
+  // não oferecer o modo pedido, cai para FIFO.
+  void setPreferredPresentMode(VkPresentModeKHR mode) { preferredPresentMode_ = mode; }
+  VkPresentModeKHR presentMode() const { return presentMode_; }
+  // Última imagem entregue a present(); usada para capturas de verificação.
+  u32 lastPresentedImage() const { return lastPresentedImage_; }
+
   bool recreate(u32 newWidth, u32 newHeight) override;
   SwapchainStatus acquireNextImage(u32 *outImageIndex) override;
   SwapchainStatus present(u32 imageIndex) override;
@@ -168,6 +178,9 @@ public:
 
 private:
   void destroySwapchainObjects();
+  VkPresentModeKHR preferredPresentMode_ = VK_PRESENT_MODE_FIFO_KHR;
+  VkPresentModeKHR presentMode_ = VK_PRESENT_MODE_FIFO_KHR;
+  u32 lastPresentedImage_ = 0;
 
   VkDevice device_ = VK_NULL_HANDLE;
   VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;

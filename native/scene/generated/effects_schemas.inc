@@ -6,7 +6,7 @@ inline constexpr std::array<ComponentSchema, 6> effectsSchemas{{
    .description="Emite, simula e desenha partículas: fogo, faíscas, fumaça, magia",
    .family=ComponentFamily::Effects,
    .structuralInPlay=PlayMutability::SafePoint,
-   .consumer="runtime/scene_particles.cpp → renderer/particles/particle_simulation.cpp → platform/android/instanced_particles.inl",
+   .consumer="runtime/scene_particles.cpp → renderer/particles/particle_simulation.cpp → render/instanced_particles.inl",
    .capability="render.particles.simulation",
    .invalidates=Invalidate::Draw,
    .subfamily="Partículas",

@@ -224,7 +224,7 @@ bool InstancedRenderer::createProbeResources() {
   constexpr VkFormatFeatureFlags blit = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
                                         VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
   probeBlitMips_ = (properties.optimalTilingFeatures & blit) == blit;
-  __android_log_print(ANDROID_LOG_INFO, LogTag, "[Probes] atlas %ux%u x%u, %u mips, blit de mips %s.",
+  platform::logPrint(platform::LogLevel::Info, LogTag, "[Probes] atlas %ux%u x%u, %u mips, blit de mips %s.",
                       renderer::ReflectionProbeAtlasSize, renderer::ReflectionProbeAtlasSize,
                       renderer::MaximumFrameReflectionProbes, renderer::ReflectionProbeAtlasMips,
                       probeBlitMips_ ? "sim" : "não");
@@ -1259,7 +1259,7 @@ bool InstancedRenderer::bindEnvironmentSpecular() {
   vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
   environmentSpecularBound_ = view;
   editorSceneCacheValid_ = false;
-  __android_log_print(ANDROID_LOG_INFO, LogTag, "[SkyReflection] reflexo do ambiente: %s.",
+  platform::logPrint(platform::LogLevel::Info, LogTag, "[SkyReflection] reflexo do ambiente: %s.",
                       sky ? "céu da cena (capturado, GGX)" : "mapa do ambiente");
   return true;
 }

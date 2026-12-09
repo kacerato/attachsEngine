@@ -343,7 +343,7 @@
               "cpp": "[](const ComponentValue &v){return static_cast<const Camera&>(v).background==CameraBackground::SolidColor;}"
             },
             "capability": "render.camera.background",
-            "consumer": "platform/android/instanced_renderer.cpp → cor de limpeza da cena"
+            "consumer": "render/instanced_renderer.cpp → cor de limpeza da cena"
           },
           "tweenable": {
             "cpp": "true"
@@ -369,7 +369,7 @@
               "cpp": "[](const ComponentValue &v){return static_cast<const Camera&>(v).background==CameraBackground::SolidColor;}"
             },
             "capability": "render.camera.background",
-            "consumer": "platform/android/instanced_renderer.cpp → cor de limpeza da cena"
+            "consumer": "render/instanced_renderer.cpp → cor de limpeza da cena"
           },
           "tweenable": {
             "cpp": "true"
@@ -395,7 +395,7 @@
               "cpp": "[](const ComponentValue &v){return static_cast<const Camera&>(v).background==CameraBackground::SolidColor;}"
             },
             "capability": "render.camera.background",
-            "consumer": "platform/android/instanced_renderer.cpp → cor de limpeza da cena"
+            "consumer": "render/instanced_renderer.cpp → cor de limpeza da cena"
           },
           "tweenable": {
             "cpp": "true"
@@ -442,7 +442,7 @@
             "group": "Renderização",
             "help": "Bloom, gradação, vinheta e exposição automática dos volumes",
             "capability": "render.camera.post",
-            "consumer": "platform/android/instanced_renderer.cpp → passe de pós"
+            "consumer": "render/instanced_renderer.cpp → passe de pós"
           },
           "default": {
             "cpp": "true"
@@ -456,7 +456,7 @@
             "group": "Renderização",
             "help": "Sombras do sol e das luzes locais nesta câmera",
             "capability": "render.camera.post",
-            "consumer": "platform/android/instanced_renderer.cpp → cascatas e atlas local"
+            "consumer": "render/instanced_renderer.cpp → cascatas e atlas local"
           },
           "default": {
             "cpp": "true"
@@ -470,7 +470,7 @@
             "group": "Saída",
             "help": "Desligado, a cena é tonalizada no próprio shader e nada passa de 1 antes do pós",
             "capability": "render.camera.post",
-            "consumer": "platform/android/instanced_renderer.cpp → cor de cena linear"
+            "consumer": "render/instanced_renderer.cpp → cor de cena linear"
           },
           "default": {
             "cpp": "true"
@@ -537,7 +537,7 @@
             "group": "Ambiente",
             "help": "O que preenche a tela antes da cena (Background Type)",
             "capability": "render.camera.background",
-            "consumer": "platform/android/instanced_renderer.cpp → céu ou cor de limpeza"
+            "consumer": "render/instanced_renderer.cpp → céu ou cor de limpeza"
           }
         },
         {
@@ -550,7 +550,7 @@
             "group": "Renderização",
             "help": "Culling Mask: só objetos destas camadas aparecem nesta câmera",
             "capability": "render.camera.culling_mask",
-            "consumer": "platform/android/instanced_renderer.cpp → visibilidade por camada"
+            "consumer": "render/instanced_renderer.cpp → visibilidade por camada"
           },
           "flags": true
         },
@@ -564,7 +564,7 @@
             "group": "Renderização",
             "help": "Do projeto usa a política de qualidade; TAA só quando o projeto já usa TAA",
             "capability": "render.camera.post",
-            "consumer": "platform/android/instanced_renderer.cpp → AA do pós"
+            "consumer": "render/instanced_renderer.cpp → AA do pós"
           }
         },
         {

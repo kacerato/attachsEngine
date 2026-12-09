@@ -414,6 +414,8 @@ add_library(aether_platform STATIC
   platform/free_camera_controller.cpp
   platform/process_memory.cpp
   platform/virtual_joystick.cpp
+  platform/log.cpp
+  platform/asset_source.cpp
 )
 target_include_directories(aether_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(aether_platform PUBLIC aether_core)
@@ -536,8 +538,6 @@ add_library(aether_assets STATIC
   resources/environment_looks.cpp
   resources/physics_material.cpp
   resources/environment_map_asset.cpp
-  resources/image_decode.cpp
-  resources/gltf_codecs.cpp
   resources/gltf_package.cpp
   resources/gltf_folder_source.cpp
   resources/import_cache.cpp
@@ -549,12 +549,21 @@ add_library(aether_assets STATIC
   resources/lightmap_uv_generate.cpp
   resources/texture_profile.cpp
   resources/texture_asset.cpp
-  resources/tiff_decode.cpp
   resources/audio_clip.cpp
   resources/glb_images.cpp
 )
 target_include_directories(aether_assets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(aether_assets PRIVATE aether_codecs aether_astcenc aether_ufbx aether_xatlas PUBLIC aether_audio_backend)
+# Decodificação de imagem e codecs glTF separados dos importadores: o renderer
+# portátil (aether_render) precisa só disto (buildMipChain), não de FBX/Unity.
+add_library(aether_image STATIC
+  resources/image_decode.cpp
+  resources/gltf_codecs.cpp
+  resources/tiff_decode.cpp
+)
+target_include_directories(aether_image PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(aether_image PRIVATE aether_codecs PUBLIC aether_core)
+target_link_libraries(aether_assets PUBLIC aether_image)
 # aether_renderer pelo formato do pacote de mapa: a importacao produz
 # exatamente os mesmos registros de desenho e material que o cozinhador offline,
 # para que geometria importada no aparelho e geometria cozida no computador
@@ -803,6 +812,65 @@ target_include_directories(aether_rhi PUBLIC
 # nao conhece Vulkan.
 target_link_libraries(aether_rhi PUBLIC aether_core aether_rendergraph aether_ui)
 
+# --- aether_render: renderer de cena portátil (Android, Windows, Linux) -----
+# Saiu de platform/android em 12/2026. Não conhece AAssetManager, logcat nem
+# hostfxr: recebe platform::AssetSource e platform::ManagedFunctions de cada
+# shell (android_main no Android, astra_desktop no Windows/Linux).
+add_library(aether_render STATIC
+  render/instanced_renderer.cpp
+  render/instanced_renderer_water.cpp
+  render/dirt_road_resources.cpp
+  render/material_preview_resources.cpp
+  render/texture_asset_loader.cpp
+)
+target_include_directories(aether_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(aether_render PUBLIC aether_rhi aether_renderer aether_image aether_platform aether_core)
+
+# --- astra_desktop: o mesmo renderer em janela Win32 (Windows) ou sem tela --
+# (Linux/CI, VK_EXT_headless_surface). Precisa do loader Vulkan para linkar:
+# no Windows, o vulkan-1.lib do Vulkan SDK (ou -DAETHER_VULKAN_LIBRARY=...);
+# no Linux, libvulkan. Sem loader o alvo não é criado e o resto do host segue.
+if(NOT ANDROID)
+  set(AETHER_VULKAN_LIBRARY "" CACHE FILEPATH "Biblioteca do loader Vulkan para astra_desktop")
+  if(NOT AETHER_VULKAN_LIBRARY)
+    find_library(AETHER_VULKAN_LIBRARY_FOUND NAMES vulkan-1 vulkan
+      HINTS "$ENV{VULKAN_SDK}/Lib" "$ENV{VULKAN_SDK}/lib")
+    if(AETHER_VULKAN_LIBRARY_FOUND)
+      set(AETHER_VULKAN_LIBRARY ${AETHER_VULKAN_LIBRARY_FOUND})
+    endif()
+  endif()
+  # MinGW sem Vulkan SDK (headers vindos do NDK): o vulkan-1.dll chega com o
+  # driver da GPU; a biblioteca de importação sai do .def versionado.
+  if(NOT AETHER_VULKAN_LIBRARY AND MINGW)
+    get_filename_component(AETHER_COMPILER_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    find_program(AETHER_DLLTOOL NAMES llvm-dlltool x86_64-w64-mingw32-dlltool dlltool HINTS "${AETHER_COMPILER_DIR}")
+    if(AETHER_DLLTOOL)
+      set(AETHER_VULKAN_IMPORT "${CMAKE_CURRENT_BINARY_DIR}/libvulkan-1.dll.a")
+      execute_process(COMMAND "${AETHER_DLLTOOL}" -m i386:x86-64 -d "${CMAKE_CURRENT_SOURCE_DIR}/platform/desktop/vulkan-1.def"
+                              -l "${AETHER_VULKAN_IMPORT}" -D vulkan-1.dll RESULT_VARIABLE AETHER_DLLTOOL_RESULT)
+      if(AETHER_DLLTOOL_RESULT EQUAL 0 AND EXISTS "${AETHER_VULKAN_IMPORT}")
+        set(AETHER_VULKAN_LIBRARY "${AETHER_VULKAN_IMPORT}")
+      endif()
+    endif()
+  endif()
+  if(AETHER_VULKAN_LIBRARY)
+    add_executable(astra_desktop
+      platform/desktop/desktop_main.cpp
+      platform/desktop/desktop_window.cpp
+    )
+    # aether_rhi repetido antes do loader: o ld do GNU (MinGW) resolve arquivos
+    # em uma passada e só aether_render/aether_rhi chamam vk*.
+    target_link_libraries(astra_desktop PRIVATE aether_render aether_rhi ${AETHER_VULKAN_LIBRARY})
+    if(WIN32)
+      target_compile_definitions(astra_desktop PRIVATE VK_USE_PLATFORM_WIN32_KHR UNICODE _UNICODE)
+      target_link_libraries(astra_desktop PRIVATE user32)
+    endif()
+    message(STATUS "astra_desktop: loader Vulkan ${AETHER_VULKAN_LIBRARY}")
+  else()
+    message(STATUS "astra_desktop: loader Vulkan não encontrado; alvo omitido")
+  endif()
+endif()
+
 if(ANDROID)
   find_package(games-frame-pacing REQUIRED CONFIG)
   target_link_libraries(aether_rhi PUBLIC vulkan)
@@ -821,8 +889,6 @@ if(ANDROID)
     platform/android/android_editor_text_input.cpp
     platform/android/android_model_picker.cpp
     platform/android/android_external_links.cpp
-    platform/android/android_texture_loader.cpp
-    platform/android/dirt_road_resources.cpp
     platform/android/android_launch_options.cpp
     platform/android/android_haptics.cpp
     platform/android/android_performance.cpp
@@ -835,9 +901,7 @@ if(ANDROID)
     platform/android/android_paths.cpp
     platform/android/android_vulkan_surface.cpp
     platform/android/android_triangle_renderer.cpp
-    platform/android/instanced_renderer.cpp
-    platform/android/instanced_renderer_water.cpp
-    platform/android/material_preview_resources.cpp
+    platform/android/android_asset_source.cpp
     platform/android/dotnet_host.cpp
     platform/android/dotnet_assets.cpp
     platform/android/bundled_packages.cpp
@@ -852,6 +916,7 @@ if(ANDROID)
     aether_core
     aether_editor
     aether_platform
+    aether_render
     aether_renderer
     aether_rhi
     aether_native_app_glue

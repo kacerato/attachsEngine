@@ -87,7 +87,7 @@ bool InstancedRenderer::prepareLightmaps() {
   desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   desc.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   if (!memoryAllocator_->createImage(desc, &lightmapAtlas_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Lightmap] sem memória para %u página(s) %ux%u", desc.arrayLayers, desc.width, desc.height);
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Lightmap] sem memória para %u página(s) %ux%u", desc.arrayLayers, desc.width, desc.height);
     lightmapAtlas_ = std::move(lightmapRetired_);
     lightmapData_ = lightmapResident_;
     return true;
@@ -118,7 +118,7 @@ bool InstancedRenderer::prepareLightmaps() {
   lightmapStats_.pages = lightmapLayers_;
   lightmapStats_.gpuBytes = usable ? data->gpuBytes() : 0;
   lightmapStats_.uploadMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
-  __android_log_print(ANDROID_LOG_INFO, LogTag, "[Lightmap] residente: %u página(s) %ux%u %s, %.1f MB, %.2f ms",
+  platform::logPrint(platform::LogLevel::Info, LogTag, "[Lightmap] residente: %u página(s) %ux%u %s, %.1f MB, %.2f ms",
                       lightmapLayers_, desc.width, desc.height, desc.format == VK_FORMAT_R8G8B8A8_UNORM ? "RGBA8" : "RGBA16F",
                       static_cast<double>(lightmapStats_.gpuBytes) / (1024.0 * 1024.0), static_cast<double>(lightmapStats_.uploadMs));
   return true;

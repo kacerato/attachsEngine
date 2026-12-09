@@ -15,7 +15,7 @@
    "type": "ParticleSystem",
    "name": "Sistema de partículas",
    "description": "Emite, simula e desenha partículas: fogo, faíscas, fumaça, magia",
-   "consumer": "runtime/scene_particles.cpp → renderer/particles/particle_simulation.cpp → platform/android/instanced_particles.inl",
+   "consumer": "runtime/scene_particles.cpp → renderer/particles/particle_simulation.cpp → render/instanced_particles.inl",
    "capability": "render.particles.simulation",
    "invalidates": {
     "cpp": "Invalidate::Draw"

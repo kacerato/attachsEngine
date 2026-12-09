@@ -2,17 +2,17 @@
 #include "rhi/device.h"
 #include "rhi/resource.h"
 #include "rhi/upload_context.h"
-#include <android/asset_manager.h>
+#include "platform/asset_source.h"
 #include <array>
 #include <atomic>
 
-namespace ae::platform::android {
+namespace ae::render {
 // Owned by the renderer, rebuilt with the device. No decoded source image at runtime.
 class MaterialPreviewResources {
 public:
   static constexpr u32 TextureCount=5;
   bool initialize(rhi::VulkanDevice &device,rhi::VulkanUploadContext &upload,
-                  AAssetManager *assets,bool forceTextureFallback,const std::atomic<bool> *cancel=nullptr);
+                  platform::AssetSource *assets,bool forceTextureFallback,const std::atomic<bool> *cancel=nullptr);
   void shutdown();
   VkImageView view(u32 index) const { return images_[index].view(); }
   VkSampler sampler(u32 index) const { return samplers_[index].handle(); }

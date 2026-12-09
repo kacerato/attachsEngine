@@ -319,7 +319,7 @@ inline constexpr std::array<ComponentResourceBinding, 1> lineResources{{
      return true;
    },
    {"Aparência", "", "Material com shader Partícula: a imagem corre ao longo da linha", nullptr, nullptr, "render.lines",
-    "runtime/scene_lines.cpp → platform/android/instanced_particles.inl"}}}};
+    "runtime/scene_lines.cpp → render/instanced_particles.inl"}}}};
 inline const ComponentType LineRenderer::descriptor{
   "astra.render.line", 2, []() -> std::unique_ptr<ComponentValue> { return std::make_unique<LineRenderer>(); },
   lineNumbers, lineBooleans, {}, nullptr, false, {}, lineTriples, lineResources};

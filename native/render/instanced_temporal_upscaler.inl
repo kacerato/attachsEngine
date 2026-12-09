@@ -53,7 +53,7 @@ bool InstancedRenderer::createTemporalUpscalerResources() {
   const auto refuse=[&](renderer::TemporalUpscalerAvailability reason,const char *what) {
     executedUpscalerStatus_=reason;
     temporalUpscalerDiagnostic_=what;
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[TemporalUpscaler] %s recusado: %s",
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[TemporalUpscaler] %s recusado: %s",
                         renderer::upscalingFilterName(temporalUpscalerRequested_),what);
     destroyTemporalUpscalerResources();
     return false;
@@ -240,7 +240,7 @@ bool InstancedRenderer::createTemporalUpscalerResources() {
   executedUpscalerStatus_=renderer::TemporalUpscalerAvailability::Available;
   temporalUpscalerDiagnostic_.clear();
   temporalPreviousTime_=-1.0f;
-  __android_log_print(ANDROID_LOG_INFO,LogTag,
+  platform::logPrint(platform::LogLevel::Info,LogTag,
       "[TemporalUpscaler] %s pronto: render %ux%u -> %ux%u, preset %u, resolução dinâmica %s.",
       renderer::upscalingFilterName(temporalUpscalerRequested_),renderTargetWidth(),renderTargetHeight(),
       swapchain_->width(),swapchain_->height(),description.shaderQuality,
@@ -402,7 +402,7 @@ bool InstancedRenderer::recordTemporalUpscale(const platform::FreeCameraState &c
   if(!dispatched) {
     executedUpscalerStatus_=renderer::TemporalUpscalerAvailability::ContextCreationFailed;
     if(temporalUpscalerDiagnostic_!=diagnostic)
-      __android_log_print(ANDROID_LOG_ERROR,LogTag,"[TemporalUpscaler] %s",diagnostic.c_str());
+      platform::logPrint(platform::LogLevel::Error,LogTag,"[TemporalUpscaler] %s",diagnostic.c_str());
     temporalUpscalerDiagnostic_=diagnostic;
     temporalHistoryInitialized_=false;
     return false;

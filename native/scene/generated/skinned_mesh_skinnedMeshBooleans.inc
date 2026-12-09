@@ -4,5 +4,5 @@ inline constexpr std::array<ComponentBoolean, 1> skinnedMeshBooleans{{
   {"skinned_motion_vectors", "Vetor de movimento da deformação",
    [](const ComponentValue &value)->bool{return static_cast<const SkinnedMesh&>(value).skinnedMotionVectors;},
    [](ComponentValue &value,bool next){static_cast<SkinnedMesh&>(value).skinnedMotionVectors=next;},
-   {.group="Skin", .unit="", .help="A reprojeção temporal usa a pose anterior dos ossos e dos blend shapes, não só a do objeto", .visible=nullptr, .editable=nullptr, .capability="render.motion_vectors", .consumer="platform/android/instanced_motion.inl → passe de movimento com pose anterior"}},
+   {.group="Skin", .unit="", .help="A reprojeção temporal usa a pose anterior dos ossos e dos blend shapes, não só a do objeto", .visible=nullptr, .editable=nullptr, .capability="render.motion_vectors", .consumer="render/instanced_motion.inl → passe de movimento com pose anterior"}},
 }};

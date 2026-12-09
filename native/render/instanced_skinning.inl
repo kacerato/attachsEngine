@@ -155,7 +155,7 @@ bool InstancedRenderer::layoutSkinnedDraws() {
   if(skinnedDraws_.empty()) return true;
   if(!skinningPipeline_) {
     if(!skinningUnavailableReported_)
-      __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Skin] compute indisponível: %zu desenhos ficam na forma de bind.",
+      platform::logPrint(platform::LogLevel::Error,LogTag,"[Skin] compute indisponível: %zu desenhos ficam na forma de bind.",
                           skinnedDraws_.size());
     skinningUnavailableReported_=true;
     skinnedDraws_.clear();drawSkinSlot_.assign(count,-1);
@@ -200,7 +200,7 @@ InstancedRenderer::DrawGeometry InstancedRenderer::drawGeometry(u32 drawIndex) c
 }
 
 bool InstancedRenderer::recordSkinning() {
-  skinnedDrawsThisFrame_=0;
+  skinnedDrawsThisFrame_=skinnedDrawsSkippedThisFrame_=0;
   if(skinnedDraws_.empty()) {pendingSkinsValid_=false;return true;}
   if(skinningDescriptorsDirty_) {
     VkDescriptorBufferInfo buffers[DeformBindings]{
@@ -214,6 +214,8 @@ bool InstancedRenderer::recordSkinning() {
     }
     vkUpdateDescriptorSets(device_,DeformBindings,writes,0,nullptr);
     skinningDescriptorsDirty_=false;
+    // Buffers novos: nenhuma saída anterior vale.
+    for(auto &slot:skinnedDraws_) slot.settled=false;
   }
   auto *palettes=static_cast<float *>(skinPalettes_.mappedData());
   auto *weights=static_cast<float *>(morphWeights_.mappedData());
@@ -272,6 +274,12 @@ bool InstancedRenderer::recordSkinning() {
       }
     }
     slot.shadowBounds=bounds;slot.hasShadowBounds=true;
+    // F8: parado e já assentado (último despacho com pose anterior == atual,
+    // mesmas influências) -> a saída do quadro anterior serve. Um quadro com
+    // movimento despacha e o seguinte, parado, despacha mais uma vez para
+    // zerar a pose anterior gravada; daí em diante, nada.
+    slot.dispatchThisFrame=moved || !slot.settled || slot.settledInfluences!=slot.influences;
+    slot.settled=!moved;slot.settledInfluences=slot.influences;
     if(!moved) continue;
     // Deformação com vetor: entra no passe de movimento com a pose anterior.
     // Sem vetor da deformação (autor desligou) o histórico fica, como na Unity;
@@ -288,9 +296,13 @@ bool InstancedRenderer::recordSkinning() {
   pendingSkinsValid_=false;
   if(!memoryAllocator_->flushBuffer(skinPalettes_) || !memoryAllocator_->flushBuffer(morphWeights_)) return false;
   if(uncovered) temporalHistoryInitialized_=false;
+  bool anyDispatch=false;
+  for(const auto &slot:skinnedDraws_) anyDispatch=anyDispatch || slot.dispatchThisFrame;
+  if(!anyDispatch) {skinnedDrawsSkippedThisFrame_=static_cast<u32>(skinnedDraws_.size());return true;}
   vkCmdBindPipeline(commandBuffer_,VK_PIPELINE_BIND_POINT_COMPUTE,skinningPipeline_);
   vkCmdBindDescriptorSets(commandBuffer_,VK_PIPELINE_BIND_POINT_COMPUTE,skinningLayout_,0,1,&skinningSet_,0,nullptr);
   for(const auto &slot:skinnedDraws_) {
+    if(!slot.dispatchThisFrame) {++skinnedDrawsSkippedThisFrame_;continue;}
     const DeformPush push{slot.sourceVertex,slot.targetVertex,slot.vertexCount,slot.influenceVertex,
                           slot.paletteBase,slot.paletteBase+slot.joints,slot.joints,slot.influences,
                           slot.morphBase,slot.morphTargets,slot.weightBase,slot.weightBase+slot.morphTargets};

@@ -168,7 +168,7 @@ bool InstancedRenderer::recordDepthOfField(const platform::FreeCameraState &came
   depthOfFieldThisFrame_=true;
   if(!depthOfFieldReported_) {
     depthOfFieldReported_=true;
-    __android_log_print(ANDROID_LOG_INFO,LogTag,"[DepthOfField] %s em %ux%u.",bokeh?"bokeh":"gaussiano",active.width,active.height);
+    platform::logPrint(platform::LogLevel::Info,LogTag,"[DepthOfField] %s em %ux%u.",bokeh?"bokeh":"gaussiano",active.width,active.height);
   }
   return true;
 }

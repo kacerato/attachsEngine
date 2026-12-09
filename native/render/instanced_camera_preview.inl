@@ -59,13 +59,13 @@ bool InstancedRenderer::prepareCameraPreviewEnvironment() {
       if(guid==previewSceneEnvironment_.environmentMap) {selected=resource;break;}
     if(!selected) {
       previewDiagnostic_="HDRI da câmera indisponível";
-      __android_log_print(ANDROID_LOG_ERROR,LogTag,"[CameraPreview] HDRI referenciado indisponível.");
+      platform::logPrint(platform::LogLevel::Error,LogTag,"[CameraPreview] HDRI referenciado indisponível.");
       return false;
     }
   }
   if(!setCameraPreviewEnvironmentMap(selected)) {
     previewDiagnostic_="Falha ao carregar HDRI da câmera";
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[CameraPreview] Falha ao publicar HDRI na GPU.");
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[CameraPreview] Falha ao publicar HDRI na GPU.");
     return false;
   }
   VkDescriptorImageInfo images[3]{};

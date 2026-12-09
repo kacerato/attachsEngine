@@ -5,7 +5,7 @@
 #include <array>
 #include <span>
 
-namespace ae::platform::android {
+namespace ae::render {
 // Owned exclusively by the independent preview. The caller must finish the
 // previous preview submission before prepare/reset, as with its render targets.
 // Publication is atomic: a failed allocation/flush leaves the old set intact.
@@ -79,4 +79,4 @@ private:
   renderer::MaterialOverride effective_{};
   u32 textureBase_=0,occlusion_=renderer::MaterialExtensionNoTexture;
 };
-} // namespace ae::platform::android
+} // namespace ae::render

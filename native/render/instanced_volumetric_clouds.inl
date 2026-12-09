@@ -112,7 +112,7 @@ bool InstancedRenderer::createVolumetricCloudResources() {
   framebuffer.pAttachments = &resolveView;
   framebuffer.width = resolve.width; framebuffer.height = resolve.height;
   if (vkCreateFramebuffer(device_, &framebuffer, nullptr, &cloudResolveFramebuffer_) != VK_SUCCESS) return false;
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
                       "[Clouds] volumétricas: marcha %ux%u (1/16 dos pixels), reconstrução %ux%u, ruído %u³ + %u³ com mips.",
                       width, height, resolve.width, resolve.height, renderer::CloudShapeNoiseSize,
                       renderer::CloudErosionNoiseSize);

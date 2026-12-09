@@ -626,7 +626,7 @@ inline constexpr std::array<ComponentResourceBinding, 3> particleSystemResources
      return true;
    },
    {"Material", "", "Material do projeto com shader Partícula: a imagem dele (e a folha de quadros) substitui a textura própria",
-    nullptr, nullptr, "render.particles.material", "platform/android/instanced_particles.inl"}},
+    nullptr, nullptr, "render.particles.material", "render/instanced_particles.inl"}},
   {"mesh", "Malha do projeto", resources::AssetType::Mesh, [](const ComponentValue &) -> u32 { return 1; },
    [](const ComponentValue &v, u32) { return particleSystem(v).meshAsset; },
    [](ComponentValue &v, u32 slot, resources::AssetGuid value) {
@@ -635,7 +635,7 @@ inline constexpr std::array<ComponentResourceBinding, 3> particleSystemResources
      return true;
    },
    {"Renderização", "", "Malha do projeto desenhada em cada partícula; vazia = a malha embutida acima",
-    particleMeshMode, nullptr, "render.particles.mesh", "platform/android/instanced_particles.inl + rhi/shaders/particle_mesh.vert"}},
+    particleMeshMode, nullptr, "render.particles.mesh", "render/instanced_particles.inl + rhi/shaders/particle_mesh.vert"}},
   {"shape_mesh", "Malha da forma", resources::AssetType::Mesh, [](const ComponentValue &) -> u32 { return 1; },
    [](const ComponentValue &v, u32) { return particleSystem(v).shapeMeshAsset; },
    [](ComponentValue &v, u32 slot, resources::AssetGuid value) {

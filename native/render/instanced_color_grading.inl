@@ -59,7 +59,7 @@ bool InstancedRenderer::prepareColorGrading(u32 index, const renderer::SceneEnvi
   if (!renderer::buildColorGradingLutHalf(
           target, std::span<u16>(texels, static_cast<usize>(renderer::ColorGradingLutTexels) * 4u)) ||
       !memoryAllocator_->flushBuffer(slot.staging)) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[ColorGrading] LUT recusada; pós sem gradação.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[ColorGrading] LUT recusada; pós sem gradação.");
     return false;
   }
   VkImageMemoryBarrier barrier{};

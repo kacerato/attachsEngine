@@ -1,16 +1,16 @@
-#include "platform/android/material_preview_resources.h"
-#include "platform/android/android_texture_loader.h"
+#include "render/material_preview_resources.h"
+#include "render/texture_asset_loader.h"
 #include "renderer/sphere_mesh.h"
 #include "renderer/texture_payload.h"
-#include <android/log.h>
+#include "platform/log.h"
 #include <array>
 #include <vector>
 #include <cstring>
 #include <chrono>
 
-namespace ae::platform::android {
+namespace ae::render {
 bool MaterialPreviewResources::initialize(rhi::VulkanDevice &device,rhi::VulkanUploadContext &upload,
-    AAssetManager *assets,bool forceTextureFallback,const std::atomic<bool> *cancel) {
+    platform::AssetSource *assets,bool forceTextureFallback,const std::atomic<bool> *cancel) {
   if(assets==nullptr)return false;
   const auto started=std::chrono::steady_clock::now();
   renderer::MeshData mesh;
@@ -46,14 +46,14 @@ bool MaterialPreviewResources::initialize(rhi::VulkanDevice &device,rhi::VulkanU
       sampling.addressV=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
       if(i==4)sampling.addressU=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     }
-    if(!loadAndroidTexture(device,upload,assets,!astc&&i<3?fallback[i]:names[i],maxDimension,
+    if(!loadAssetTexture(device,upload,assets,!astc&&i<3?fallback[i]:names[i],maxDimension,
         i<3?perMapBudget:4ull*1024*1024,sampling,true,images_[i],samplers_[i],cancel,"MaterialPreview")) {
       if(!cancel || !cancel->load())
-        __android_log_print(ANDROID_LOG_ERROR,"Aether.Android","[MaterialPreview] Falha de upload no mapa %u",i);
+        platform::logPrint(platform::LogLevel::Error,"Aether.Android","[MaterialPreview] Falha de upload no mapa %u",i);
       return false;
     }
   }
-  __android_log_print(ANDROID_LOG_INFO,"Aether.Android",
+  platform::logPrint(platform::LogLevel::Info,"Aether.Android",
       "[MaterialPreview] ready triangles=%u textures=%s load_ms=%.3f",indexCount_/3,astc?"ASTC6x6":"RGBA8-fallback",
       std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
   return true;

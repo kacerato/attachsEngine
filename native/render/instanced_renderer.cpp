@@ -1,5 +1,5 @@
-#include "platform/android/instanced_renderer.h"
-#include "platform/android/android_texture_loader.h"
+#include "render/instanced_renderer.h"
+#include "render/texture_asset_loader.h"
 #include "renderer/post_sample_bounds.h"
 #include "renderer/procedural_sky.h"
 #include "renderer/environment_ambient.h"
@@ -61,7 +61,7 @@
 #include "rhi/shaders/temporal_camera_motion_spirv.h"
 #include "rhi/shaders/temporal_exposure_spirv.h"
 
-#include <android/log.h>
+#include "platform/log.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -70,7 +70,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace ae::platform::android {
+namespace ae::render {
 
 namespace {
 constexpr const char *LogTag = "Aether.Android";
@@ -598,17 +598,17 @@ bool InstancedRenderer::createRenderPass() {
   return vkCreateRenderPass(device_,&info,nullptr,&previewRenderPass_)==VK_SUCCESS;
 }
 
-#include "platform/android/instanced_fsr.inl"
-#include "platform/android/instanced_auto_exposure.inl"
-#include "platform/android/instanced_motion.inl"
-#include "platform/android/instanced_temporal_upscaler.inl"
-#include "platform/android/instanced_post_fog.inl"
-#include "platform/android/instanced_post_chain.inl"
-#include "platform/android/instanced_depth_of_field.inl"
-#include "platform/android/instanced_color_grading.inl"
-#include "platform/android/instanced_volumetric_clouds.inl"
-#include "platform/android/instanced_skinning.inl"
-#include "platform/android/instanced_particles.inl"
+#include "render/instanced_fsr.inl"
+#include "render/instanced_auto_exposure.inl"
+#include "render/instanced_motion.inl"
+#include "render/instanced_temporal_upscaler.inl"
+#include "render/instanced_post_fog.inl"
+#include "render/instanced_post_chain.inl"
+#include "render/instanced_depth_of_field.inl"
+#include "render/instanced_color_grading.inl"
+#include "render/instanced_volumetric_clouds.inl"
+#include "render/instanced_skinning.inl"
+#include "render/instanced_particles.inl"
 
 bool InstancedRenderer::createPipeline() {
   VkShaderModule vertModule = dirtRoadPreview_
@@ -903,7 +903,7 @@ bool InstancedRenderer::createPipeline() {
           materialSpecialization.unshadowedPointLighting = 1u;
           if (createScenePipeline(&pointLightingPipeline_) != VK_SUCCESS) {
             pointLightingSpecializationEnabled_ = false;
-            __android_log_print(ANDROID_LOG_WARN, LogTag,
+            platform::logPrint(platform::LogLevel::Warn, LogTag,
                 "[Lighting] point specialization unavailable; general solid pipeline retained.");
           }
           materialSpecialization.unshadowedPointLighting = 0u;
@@ -992,7 +992,7 @@ bool InstancedRenderer::createPipeline() {
             materialSpecialization.unshadowedPointLighting = 1u;
             if (!createDistantPipeline(0, &pointLightingDistantPipeline_)) {
               pointLightingSpecializationEnabled_ = false;
-              __android_log_print(ANDROID_LOG_WARN, LogTag,
+              platform::logPrint(platform::LogLevel::Warn, LogTag,
                   "[Lighting] distant point specialization unavailable; general solid pipeline retained.");
             }
             materialSpecialization.unshadowedPointLighting = 0u;
@@ -1045,7 +1045,7 @@ bool InstancedRenderer::createPipeline() {
             materialSpecialization.unshadowedPointLighting = 1u;
             if (!createMaterialVariants(0, pointLightingMaterialPipelines_)) {
               pointLightingSpecializationEnabled_ = false;
-              __android_log_print(ANDROID_LOG_WARN, LogTag,
+              platform::logPrint(platform::LogLevel::Warn, LogTag,
                   "[Lighting] material point specialization unavailable; general solid pipeline retained.");
             }
             materialSpecialization.featureMask = renderer::DynamicMaterialFeatureMask;
@@ -1120,7 +1120,7 @@ bool InstancedRenderer::setWaterRipples(const renderer::WaterRippleField &field)
     float peak = 0.0f;
     for (usize cell = 0; cell < cellCount; ++cell)
       peak = std::max(peak, std::abs(destination[cell]));
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[WaterRipple] %ux%u area=%.0f m centro=(%.1f,%.1f) pico=%.4f m.",
         resolution, resolution, static_cast<double>(area),
         static_cast<double>(waterRippleCentre_[0]), static_cast<double>(waterRippleCentre_[1]),
@@ -1427,7 +1427,7 @@ bool InstancedRenderer::createEnvironmentDescriptors() {
   writes[writeCount].pImageInfo = &dynamicShadow;
   ++writeCount;
   if (!createVolumetricCloudResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Clouds] recursos das nuvens volumétricas recusados.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Clouds] recursos das nuvens volumétricas recusados.");
     return false;
   }
   const VkDescriptorImageInfo cloudVolumeInfos[5]{
@@ -1450,7 +1450,7 @@ bool InstancedRenderer::createEnvironmentDescriptors() {
   // PK-6: o atlas e o registro por desenho (o buffer se reescreve no binding 24
   // sozinho ao crescer). Sem sondas o shader cai exatamente no céu de antes.
   if (!createProbeResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Probes] recursos de sonda indisponíveis.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Probes] recursos de sonda indisponíveis.");
     return false;
   }
   VkDescriptorImageInfo probeAtlas{probeAtlasSampler_.handle(), probeAtlas_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -1470,7 +1470,7 @@ bool InstancedRenderer::createEnvironmentDescriptors() {
   vkUpdateDescriptorSets(device_, 2, probeWrites, 0, nullptr);
   // G3c: camada vazia até o primeiro recurso de lightmap.
   if (!createLightmapResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Lightmap] recursos de lightmap indisponíveis.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Lightmap] recursos de lightmap indisponíveis.");
     return false;
   }
   writeLightmapDescriptors();
@@ -1525,7 +1525,7 @@ bool InstancedRenderer::writeAuthoredUvTransforms() {
     if(!useBindless_ && material.lightmapTexture!=scene::MaterialTextureKeep &&
        material.lightmapTexture!=renderer::InvalidMapTexture && !lightmapUnsupportedReported_) {
       lightmapUnsupportedReported_=true;
-      __android_log_print(ANDROID_LOG_WARN,LogTag,"[Lightmap] backend sem descritores bindless: lightmap externo indisponível; ambiente dinâmico preservado.");
+      platform::logPrint(platform::LogLevel::Warn,LogTag,"[Lightmap] backend sem descritores bindless: lightmap externo indisponível; ambiente dinâmico preservado.");
     }
     u32 lightmapSlot=renderer::MaterialExtensionNoTexture;
     if(useBindless_ && material.lightmapTexture!=scene::MaterialTextureKeep && material.lightmapTexture!=renderer::InvalidMapTexture) {
@@ -1540,7 +1540,7 @@ bool InstancedRenderer::writeAuthoredUvTransforms() {
   // Acima da capacidade o desenho fica sem extensão e isso é dito uma vez.
   if (overflow && !uvTransformOverflowReported_) {
     uvTransformOverflowReported_ = true;
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[Material] mais de %u desenhos com extensão de material (UV, canais, oclusão, alfa); os excedentes usam o material sem ela.",
         MaterialUvTransformCapacity);
   }
@@ -1615,7 +1615,7 @@ bool InstancedRenderer::createSkyPipeline() {
   }
   // Mesmo layout e vértice do céu; sem ele as nuvens caem na camada 2D.
   if (ok && !createVolumetricCloudPipeline())
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[Clouds] pipeline volumétrico recusado; nuvens 2D.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[Clouds] pipeline volumétrico recusado; nuvens 2D.");
   vkDestroyShaderModule(device_, vert, nullptr);
   vkDestroyShaderModule(device_, frag, nullptr);
   return ok;
@@ -1882,7 +1882,7 @@ void applyNightSky(DirtRoadFrameUniform &frame,const renderer::SceneEnvironment 
   // Diagnóstico de calibração no aparelho (logcat [NightSky]), a cada ~300 quadros.
   static u32 nightLogFrame=0;
   if(++nightLogFrame%300u==1u)
-    __android_log_print(ANDROID_LOG_INFO,LogTag,
+    platform::logPrint(platform::LogLevel::Info,LogTag,
         "[NightSky] noite=%.2f solY=%.3f lua=%.3g ceu=%.3g,%.3g,%.3g ambiente=%.3g sh=%d",
         static_cast<double>(lighting.night),static_cast<double>(frame.skySun[1]),
         static_cast<double>(renderer::nightLuminance(moonRadiance)),
@@ -2298,21 +2298,21 @@ bool applySceneEnvironmentLook(
   return true;
 }
 
-#include "platform/android/instanced_camera_preview.inl"
-#include "platform/android/instanced_probes.inl"
-#include "platform/android/instanced_lightmaps.inl"
+#include "render/instanced_camera_preview.inl"
+#include "render/instanced_probes.inl"
+#include "render/instanced_lightmaps.inl"
 
-void InstancedRenderer::createUiRenderer(AAssetManager *assets) {
+void InstancedRenderer::createUiRenderer(platform::AssetSource *assets) {
   if (!createUiRenderPass()) return;
   if (assets == nullptr) return;
-  if (!platform::android::readAndroidAsset(assets, "ui/astra-ui-font.aeuf", uiFontBytes_) ||
-      !platform::android::readAndroidAsset(assets, "ui/astra-ui-icons.aeui", uiIconBytes_)) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+  if (!platform::readAsset(assets, "ui/astra-ui-font.aeuf", uiFontBytes_) ||
+      !platform::readAsset(assets, "ui/astra-ui-icons.aeui", uiIconBytes_)) {
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[UI] assets ausentes no APK; o editor roda sem interface.");
     return;
   }
   if (!uiFont_.load(uiFontBytes_) || !uiIcons_.load(uiIconBytes_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[UI] atlas recusado pelo leitor: fonte=%s icones=%s.",
         uiFont_.isReady() ? "ok" : "nao", uiIcons_.isReady() ? "ok" : "nao");
     return;
@@ -2324,14 +2324,14 @@ void InstancedRenderer::createUiRenderer(AAssetManager *assets) {
   if (!uiRenderer_.initialize(device_, *memoryAllocator_, upload, uiRenderPass_, 0,
                               rhiDevice_->pipelineCache().driverHandle(), uiFont_, uiIcons_,
                               kUiInstanceCapacity)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[UI] pipeline recusada; sem interface.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[UI] pipeline recusada; sem interface.");
     upload.shutdown();
     return;
   }
   if(!uiImmediateAtlas_.empty()) uiImmediatePending_=true;
   if(!uiGuiAtlas_.empty())uiGuiPending_=true;
   upload.shutdown();
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[UI] pronta: fonte %ux%u icones %ux%u capacidade=%u.",
       uiFont_.atlasWidth(), uiFont_.atlasHeight(), uiIcons_.width(), uiIcons_.height(),
       uiRenderer_.capacity());
@@ -2391,7 +2391,7 @@ bool InstancedRenderer::prepareUiOverlay(u32 imageIndex) {
   if(uiGuiPending_) {
     rhi::VulkanUploadContext upload;
     if(upload.initialize(device_,rhiDevice_->graphicsQueueFamily()) && uiRenderer_.setGuiAtlas(upload,uiGuiAtlas_,uiGuiSize_,uiGuiSize_))uiGuiPending_=false;
-    else __android_log_print(ANDROID_LOG_ERROR,LogTag,"[UI] GUI image atlas upload failed; retry pending.");
+    else platform::logPrint(platform::LogLevel::Error,LogTag,"[UI] GUI image atlas upload failed; retry pending.");
     upload.shutdown();
   }
   if(uiImmediatePending_) {
@@ -2399,7 +2399,7 @@ bool InstancedRenderer::prepareUiOverlay(u32 imageIndex) {
     if(upload.initialize(device_,rhiDevice_->graphicsQueueFamily()) &&
        uiRenderer_.setImmediateAtlas(upload,uiImmediateAtlas_,uiImmediateWidth_,uiImmediateHeight_))
       uiImmediatePending_=false;
-    else __android_log_print(ANDROID_LOG_WARN,LogTag,"[UI] ImGui font atlas upload failed; retry pending.");
+    else platform::logPrint(platform::LogLevel::Warn,LogTag,"[UI] ImGui font atlas upload failed; retry pending.");
     upload.shutdown();
   }
   // R4: atlas de prévia pendente. Aqui o quadro anterior já terminou (fence) e o
@@ -2408,7 +2408,7 @@ bool InstancedRenderer::prepareUiOverlay(u32 imageIndex) {
     rhi::VulkanUploadContext upload;
     if(!upload.initialize(device_,rhiDevice_->graphicsQueueFamily()) ||
        !uiRenderer_.setPreviewAtlas(upload,pendingUiPreview_,pendingUiPreviewWidth_,pendingUiPreviewHeight_))
-      __android_log_print(ANDROID_LOG_WARN,LogTag,"[UI] atlas de prévia recusado; miniaturas ficam vazias.");
+      platform::logPrint(platform::LogLevel::Warn,LogTag,"[UI] atlas de prévia recusado; miniaturas ficam vazias.");
     upload.shutdown();
     pendingUiPreview_.clear();
   }
@@ -2522,7 +2522,7 @@ bool InstancedRenderer::createPostResources() {
       destroyMotionResources();
       renderingPolicy_.post.antiAliasing = renderer::AntiAliasingMode::Fxaa;
       resourceRenderingPolicy_.post.antiAliasing = renderer::AntiAliasingMode::Fxaa;
-      __android_log_print(ANDROID_LOG_WARN, LogTag,
+      platform::logPrint(platform::LogLevel::Warn, LogTag,
                           "[TAA] histórico não pôde ser alocado; fallback FXAA ativo.");
     }
   }
@@ -2775,7 +2775,7 @@ bool InstancedRenderer::createPostResources() {
   if (!ok) return false;
   // Opcionais: sem eles o pós segue pelos caminhos originais.
   if ((bloomChainEnabled() || halfAmbientOcclusionEnabled()) && !createPostChainResources()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[PostChain] recursos recusados; bloom e AO seguem no passe único.");
     destroyPostChainResources();
   }
@@ -2796,7 +2796,7 @@ bool InstancedRenderer::createPostResources() {
   }
   // PK-5: profundidade de campo em meia resolução (independe do bloom em cadeia).
   if (!createDepthOfFieldResources()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[DepthOfField] recursos recusados; profundidade de campo desligada.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[DepthOfField] recursos recusados; profundidade de campo desligada.");
     destroyDepthOfFieldResources();
   }
   {
@@ -2812,18 +2812,18 @@ bool InstancedRenderer::createPostResources() {
     vkUpdateDescriptorSets(device_,2,writes,0,nullptr);
   }
   if (fogResolveEnabled_ && !createFogResolveResources()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[PostFogResolve] recursos recusados; pós mantém a névoa por amostra.");
     destroyFogResolveResources();
   }
   if (!createPostChainSets()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[PostChain] conjuntos recusados; pré-passes desligados.");
     destroyFogResolveResources();
     destroyPostChainResources();
   }
   if (!createDepthOfFieldSets()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[DepthOfField] conjuntos recusados; profundidade de campo desligada.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[DepthOfField] conjuntos recusados; profundidade de campo desligada.");
     destroyDepthOfFieldResources();
   }
   return true;
@@ -3221,10 +3221,14 @@ void InstancedRenderer::fitDynamicShadowRects() {
 
 bool InstancedRenderer::createShadowResources() {
   if (!dirtRoadPreview_) return true;
-  shadowDepthFormat_ = chooseDepthFormat(physicalDevice_, true);
+  shadowDepthFormat_ = shadowDepth16_ &&
+                               formatSupportsDepthAttachment(physicalDevice_, VK_FORMAT_D16_UNORM, true)
+                           ? VK_FORMAT_D16_UNORM
+                           : chooseDepthFormat(physicalDevice_, true);
+  shadowBiasConstantFormatScale_ = shadowDepthFormat_ == VK_FORMAT_D16_UNORM ? 1.0f / 256.0f : 1.0f;
   if (shadowDepthFormat_ == VK_FORMAT_UNDEFINED) {
     renderingPolicy_.shadows = {};
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[Shadow] depth amostrável indisponível; sol mantém N.L sem oclusão.");
     return true;
   }
@@ -3265,9 +3269,9 @@ bool InstancedRenderer::createShadowResources() {
   // exatamente essa semantica, inclusive na igualdade.
   sampler.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
   if (!shadowSampler_.initialize(device_, sampler)) return false;
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
-      "[Shadow] PCF de hardware ativo: filtro=%s compare=LESS_OR_EQUAL.",
-      linearShadowFilter ? "linear" : "nearest");
+  platform::logPrint(platform::LogLevel::Info, LogTag,
+      "[Shadow] PCF de hardware ativo: filtro=%s compare=LESS_OR_EQUAL formato=%s.",
+      linearShadowFilter ? "linear" : "nearest", shadowDepthFormat_ == VK_FORMAT_D16_UNORM ? "D16" : "D32");
 
   if (!createShadowDepthPass(device_, shadowDepthFormat_, false, VK_IMAGE_LAYOUT_UNDEFINED,
                              VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, shadowAtlas_.view(), image.width, image.height,
@@ -3288,7 +3292,7 @@ bool InstancedRenderer::createShadowResources() {
         !createShadowDepthPass(device_, shadowDepthFormat_, false, VK_IMAGE_LAYOUT_UNDEFINED,
                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, shadowDynamicAtlas_.view(), dynamic.width,
                                dynamic.height, shadowDynamicRenderPass_, shadowDynamicFramebuffer_)) {
-      __android_log_print(ANDROID_LOG_WARN, LogTag, "[ShadowCache] atlas dinâmico recusado; sombra segue com o atlas único.");
+      platform::logPrint(platform::LogLevel::Warn, LogTag, "[ShadowCache] atlas dinâmico recusado; sombra segue com o atlas único.");
       shadowDynamicAtlas_.reset();
     }
     shadowDynamicValid_ = false;
@@ -3561,7 +3565,8 @@ void InstancedRenderer::recordShadowPass(const platform::FreeCameraState &) {
                       static_cast<i32>((cascade>>1u)*tile)}, {tile,tile}};
     vkCmdSetViewport(commandBuffer_,0,1,&viewport);
     vkCmdSetScissor(commandBuffer_,0,1,&scissor);
-    vkCmdSetDepthBias(commandBuffer_,renderingPolicy_.shadows.depthBiasConstant*sunShadowBiasScale_*biasScale,0.0f,
+    vkCmdSetDepthBias(commandBuffer_,renderingPolicy_.shadows.depthBiasConstant*sunShadowBiasScale_*biasScale*
+                                         shadowBiasConstantFormatScale_,0.0f,
                       renderingPolicy_.shadows.depthBiasSlope*sunShadowBiasScale_*biasScale);
     // Packages store every discrete LOD as draw records. Shadowing all stored
     // levels would duplicate the same caster and turn a content optimization
@@ -3729,7 +3734,8 @@ void InstancedRenderer::recordLocalShadowPass() {
     // O Desvio autoral escala o do sol: 0,05 (o padrão do Light Inspector)
     // reproduz exatamente o desvio que as cascatas já usam neste aparelho.
     const float biasScale = localShadowBias_[tile] / 0.05f;
-    vkCmdSetDepthBias(commandBuffer_,renderingPolicy_.shadows.depthBiasConstant*biasScale,0.0f,
+    vkCmdSetDepthBias(commandBuffer_,renderingPolicy_.shadows.depthBiasConstant*biasScale*
+                                         shadowBiasConstantFormatScale_,0.0f,
                       renderingPolicy_.shadows.depthBiasSlope*biasScale);
     recordShadowCasters([&](u32 drawIndex,bool masked){pushAndDraw(tile,drawIndex,masked);});
   }
@@ -3919,19 +3925,19 @@ bool InstancedRenderer::createDepthImage() {
     frameAttachmentPolicy_.depthStored = true;
     frameAttachmentPolicy_.depthSampled = hzbWorkloadEligible_ || temporalInputsActive_;
     frameAttachmentPolicy_.depthMemoryless = false;
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[FrameGraph] política de anexos não compilou; usando store conservador.");
   }
   depthFormat_ = chooseDepthFormat(physicalDevice_, frameAttachmentPolicy_.depthSampled);
   if (depthFormat_ == VK_FORMAT_UNDEFINED && frameAttachmentPolicy_.depthSampled) {
     if(graphInputs.postDepthEnabled) {
-      __android_log_print(ANDROID_LOG_ERROR,LogTag,
+      platform::logPrint(platform::LogLevel::Error,LogTag,
           "[Post] o device não oferece depth amostrável para neblina e pós.");
       return false;
     }
     // Optional capability failure must not take the renderer down. Fall back
     // to ordinary depth, disable HZB and replace temporal AA with FXAA.
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[FrameGraph] nenhum depth sampled; HZB off e TAA usa FXAA.");
     hzbWorkloadEligible_ = false;
     graphInputs.hzbEnabled = false;
@@ -3971,14 +3977,14 @@ bool InstancedRenderer::createDepthImage() {
   // A política pede; o driver concede ou não. Reportar as duas coisas separadas
   // evita afirmar economia de banda que talvez não tenha acontecido.
   const bool lazyGranted = depthImage_.isLazilyAllocated();
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[FrameGraph] depth %ux%u: store=%s sampled=%s memoryless_pedido=%s "
       "lazily_allocated_concedido=%s.",
       desc.width, desc.height, frameAttachmentPolicy_.depthStored ? "sim" : "nao",
       frameAttachmentPolicy_.depthSampled ? "sim" : "nao",
       desc.transient ? "sim" : "nao", lazyGranted ? "sim" : "nao");
   if (desc.transient && !lazyGranted) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[FrameGraph] anexo transitório sem memória LAZILY_ALLOCATED neste device; "
         "correto, porém sem a economia de banda que o transitório existe para dar.");
   }
@@ -4171,7 +4177,7 @@ bool InstancedRenderer::createHzbResources() {
   hzbComputeActive_ = hzbComputeEnabled_ && rhiDevice_ != nullptr &&
                       rhiDevice_->computeLimits().supported && storageImageSupported;
   if (hzbComputeEnabled_ && !hzbComputeActive_) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[HZB/Compute] indisponível: compute=%s R32_SFLOAT_storage=%s; fallback raster preservado.",
         rhiDevice_ != nullptr && rhiDevice_->computeLimits().supported ? "sim" : "nao",
         storageImageSupported ? "sim" : "nao");
@@ -4386,7 +4392,7 @@ bool InstancedRenderer::createHzbResources() {
   // A compactacao depende do culling estar ativo: sem instanceCount zerado por
   // alguem nao ha buraco nenhum para remover.
   if (!createDrawCompactionResources()) return false;
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[HZB] produtor=%s níveis=%u base=%ux%u readback=%s.",
       hzbComputeActive_ ? "compute" : "raster", kHzbLevelCount,
       hzbLevels_[0].width, hzbLevels_[0].height,
@@ -4444,7 +4450,7 @@ void InstancedRenderer::recordHzbReductionPass(const platform::FreeCameraState &
           (resources.height + localSize - 1) / localSize, 1};
       if (!resources.computeKernel.recordDispatch(commandBuffer_, dispatch, &push,
                                                    sizeof(push))) {
-        __android_log_print(ANDROID_LOG_ERROR, LogTag,
+        platform::logPrint(platform::LogLevel::Error, LogTag,
                             "[HZB/Compute] dispatch inválido no nível %u.", level);
         hzbComputeActive_ = false;
         hzbFrameEligible_ = false;
@@ -4658,7 +4664,7 @@ void InstancedRenderer::readHzbPyramidFromPreviousFrame() {
   if (hzbPyramidValid_ && hzbComputeActive_) {
     hzbPyramidValid_ = renderer::validateHzbMaxReductionChain(hzbPyramid_);
     if (!hzbComputeValidationLogged_) {
-      __android_log_print(hzbPyramidValid_ ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR,
+      platform::logPrint(hzbPyramidValid_ ? platform::LogLevel::Info : platform::LogLevel::Error,
           LogTag, "[HZB/ComputeValidation] cadeia_max_2x2=%s texels=%zu níveis=%u.",
           hzbPyramidValid_ ? "valida" : "invalida", floatCount, kHzbLevelCount);
       hzbComputeValidationLogged_ = true;
@@ -4712,7 +4718,7 @@ bool InstancedRenderer::createDrawCullResources() {
   if (!hzbComputeActive_ || !useMultiDrawIndirect_ || !dirtRoadPreview_ ||
       instanceCount_ == 0 || !indirectBuffer_.isReady() ||
       rhiDevice_ == nullptr || !rhiDevice_->computeLimits().supported) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[Culling] indisponivel: produtor_compute=%s multi_draw=%s mapa=%s draws=%u.",
         hzbComputeActive_ ? "sim" : "nao", useMultiDrawIndirect_ ? "sim" : "nao",
         dirtRoadPreview_ ? "sim" : "nao", instanceCount_);
@@ -4746,7 +4752,7 @@ bool InstancedRenderer::createDrawCullResources() {
       memoryAllocator_->createBuffer(telemetryDesc, &drawCullTelemetryBuffer_) &&
       drawCullTelemetryBuffer_.mappedData() != nullptr;
   if (!buffersReady) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[Culling] falha ao alocar buffers do kernel; oclusao GPU permanece desligada.");
     destroyDrawCullResources();
     return true;
@@ -4789,7 +4795,7 @@ bool InstancedRenderer::createDrawCullResources() {
                                        hzbSampler_.handle());
   }
   if (!ready) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[Culling] contrato do kernel recusado; oclusao GPU permanece desligada.");
     destroyDrawCullResources();
     return true;
@@ -4800,7 +4806,7 @@ bool InstancedRenderer::createDrawCullResources() {
       reinterpret_cast<u64>(drawCullRecordBuffer_.handle()), "Culling/DrawRecords");
   drawCullCapacity_ = capacity;
   hzbGpuCullingActive_ = true;
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[Culling] consumidor=compute capacidade=%u histerese=%u bias=%.6f base=%ux%u niveis=%u.",
       drawCullCapacity_, hzbHysteresisFrames_, static_cast<double>(hzbNormalizedDepthBias_),
       hzbLevels_[0].width, hzbLevels_[0].height, kHzbLevelCount);
@@ -4864,7 +4870,7 @@ void InstancedRenderer::recordDrawCullDispatch(const platform::FreeCameraState &
 
   const rhi::ComputeDispatch dispatch{renderer::gpuCullGroupCount(drawCullCapacity_), 1, 1};
   if (!drawCullKernel_.recordDispatch(commandBuffer_, dispatch, &parameters, sizeof(parameters))) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[Culling] dispatch invalido para %u candidatos; estagio desligado.", drawCullCapacity_);
     hzbGpuCullingActive_ = false;
     return;
@@ -4874,7 +4880,7 @@ void InstancedRenderer::recordDrawCullDispatch(const platform::FreeCameraState &
       VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
   drawCullDispatchedThisFrame_ = true;
   if (!drawCullContractLogged_) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[Culling] primeiro dispatch: grupos=%u guarda_tela=%.5f guarda_profundidade=%.3f "
         "piramide_utilizavel=%s.",
         dispatch.x, static_cast<double>(parameters.screenDilation),
@@ -4903,7 +4909,7 @@ bool InstancedRenderer::createDrawCompactionResources() {
   // sobraram. Nos dois casos o frame continua correto pela lista original.
   if (!hzbGpuCullingActive_ || drawCullCapacity_ == 0) return true;
   if (rhiDevice_ == nullptr || !rhiDevice_->drawIndirectCountSupported()) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[Culling] compactacao indisponivel: draw_indirect_count=nao. O passe opaco "
         "continua submetendo os ocluidos com instanceCount zero.");
     return true;
@@ -4940,7 +4946,7 @@ bool InstancedRenderer::createDrawCompactionResources() {
       !memoryAllocator_->createBuffer(countDesc, &compactCountBuffer_) ||
       !memoryAllocator_->createBuffer(batchDesc, &compactBatchBuffer_) ||
       compactBatchBuffer_.mappedData() == nullptr) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[Culling] recursos de compactacao recusados; estagio permanece desligado.");
     destroyDrawCompactionResources();
     return true;
@@ -4976,7 +4982,7 @@ bool InstancedRenderer::createDrawCompactionResources() {
       drawCompactKernel_.writeBuffer(2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, compactBatchBuffer_) &&
       drawCompactKernel_.writeBuffer(3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, compactCountBuffer_);
   if (!ready) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[Culling] contrato do kernel de compactacao recusado; estagio desligado.");
     destroyDrawCompactionResources();
     return true;
@@ -4987,7 +4993,7 @@ bool InstancedRenderer::createDrawCompactionResources() {
       reinterpret_cast<u64>(compactCountBuffer_.handle()), "Culling/CompactedCounts");
   drawCompactionBatchCapacity_ = static_cast<u32>(batchCapacity);
   drawCompactionActive_ = true;
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
       "[Culling] compactacao=compute lotes=%u comandos=%u bloco=%u.",
       drawCompactionBatchCapacity_, drawCullCapacity_,
       static_cast<unsigned>(renderer::kGpuCompactionGroupSize));
@@ -5025,7 +5031,7 @@ void InstancedRenderer::recordDrawCompactDispatch() {
       renderer::gpuCompactionGroupCount(drawCompactionBatchCapacity_), 1, 1};
   if (!drawCompactKernel_.recordDispatch(commandBuffer_, dispatch, &parameters,
                                          sizeof(parameters))) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag,
+    platform::logPrint(platform::LogLevel::Error, LogTag,
         "[Culling] dispatch de compactacao invalido para %u lotes; estagio desligado.",
         drawCompactionBatchCapacity_);
     drawCompactionActive_ = false;
@@ -5039,7 +5045,7 @@ void InstancedRenderer::recordDrawCompactDispatch() {
       VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
   drawCompactionDispatchedThisFrame_ = true;
   if (!drawCompactionContractLogged_) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[Culling] primeira compactacao: grupos=%u origem=%u destino=%u.",
         dispatch.x, parameters.sourceCapacity, parameters.compactedCapacity);
     drawCompactionContractLogged_ = true;
@@ -5298,8 +5304,8 @@ bool InstancedRenderer::createTextureDescriptors() {
 }
 
 bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapchain &swapchain,
-                                   DotNetHost &dotNetHost, u32 instanceCount, bool scenePreview,
-                                   AAssetManager *materialAssets, bool forceTextureFallback,
+                                   platform::ManagedFunctions &dotNetHost, u32 instanceCount, bool scenePreview,
+                                   platform::AssetSource *materialAssets, bool forceTextureFallback,
                                    const std::atomic<bool> *cancel, bool dirtRoadPreview,
                                    const char *mapAssetRoot, bool emptyScene) {
   if (instanceCount == 0 || (!dotNetHost.isReady() && !dirtRoadPreview && !emptyScene)) return false;
@@ -5341,7 +5347,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
       formatSupportsHdrSceneColor(physicalDevice_,VK_FORMAT_R16G16B16A16_SFLOAT);
   if(hdrSceneColor_) sceneColorFormat_=VK_FORMAT_R16G16B16A16_SFLOAT;
   else if(dirtRoadPreview_)
-    __android_log_print(ANDROID_LOG_WARN,LogTag,
+    platform::logPrint(platform::LogLevel::Warn,LogTag,
         "[Post] RGBA16F indisponível; pós continua ativo no formato do display.");
 
   // The temporal shader reprojects from FreeCameraState and the matching
@@ -5363,7 +5369,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     const auto status = renderingPolicy_.post.upscalingFilter == renderer::UpscalingFilter::ArmAsr ? armAsr : fsr2;
     if (!dirtRoadPreview_ || status != renderer::TemporalUpscalerAvailability::Available) {
       executedUpscalerStatus_ = dirtRoadPreview_ ? status : renderer::TemporalUpscalerAvailability::MissingHdrSceneColor;
-      __android_log_print(ANDROID_LOG_WARN, LogTag, "[TemporalUpscaler] %s recusado: %s.",
+      platform::logPrint(platform::LogLevel::Warn, LogTag, "[TemporalUpscaler] %s recusado: %s.",
                           renderer::upscalingFilterName(renderingPolicy_.post.upscalingFilter),
                           renderer::temporalUpscalerAvailabilityName(executedUpscalerStatus_));
       renderingPolicy_.post.upscalingFilter = renderer::UpscalingFilter::Bilinear;
@@ -5380,8 +5386,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     // still require the explicit spatial fallback.
     renderingPolicy_.post.antiAliasing = renderer::AntiAliasingMode::Fxaa;
     resourceRenderingPolicy_.post.antiAliasing = renderer::AntiAliasingMode::Fxaa;
-    __android_log_print(
-        ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
         "[TAA] pipeline sem contrato temporal de camera; fallback FXAA ativo.");
   }
   graphicsQueueFamily_ = device.graphicsQueueFamily();
@@ -5390,7 +5395,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
   lastExtractionStatus_ = 0;
   vkGetDeviceQueue(device_, graphicsQueueFamily_, 0, &graphicsQueue_);
   if (!gpuFrameTimer_.initialize(device_, physicalDevice_, graphicsQueueFamily_)) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag,
+    platform::logPrint(platform::LogLevel::Warn, LogTag,
                         "[FrameProfile] timestamps GPU indisponíveis nesta fila.");
   }
 
@@ -5401,7 +5406,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     extractScene_ = reinterpret_cast<ExtractSceneFn>(dotNetHost.getManagedFunctionPointer(
         "Aether.Rendering.Interop.SceneEntryPoints, Aether.Rendering", "Extract"));
     if (initializeScene == nullptr || extractScene_ == nullptr || initializeScene() != 0) {
-      __android_log_print(ANDROID_LOG_ERROR, LogTag, "[ScenePreview] Falha ao inicializar cena gerenciada.");
+      platform::logPrint(platform::LogLevel::Error, LogTag, "[ScenePreview] Falha ao inicializar cena gerenciada.");
       return false;
     }
     if (materialPreview_) {
@@ -5414,13 +5419,13 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     fillInstanceBuffer_ = reinterpret_cast<FillInstanceBufferFn>(dotNetHost.getManagedFunctionPointer(
         "Aether.Interop.NativeEntryPoints, Aether.Core", "FillInstanceBuffer"));
     if (fillInstanceBuffer_ == nullptr) {
-      __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao resolver FillInstanceBuffer.");
+      platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao resolver FillInstanceBuffer.");
       return false;
     }
   }
 
   if (!createCommandResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar recursos de comando/upload.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar recursos de comando/upload.");
     return false;
   }
   if (dirtRoadPreview_) {
@@ -5441,7 +5446,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
       }
       dirtRoadResources_.setSamplerMipLodBias(mipBias);
     }
-    __android_log_print(ANDROID_LOG_INFO, LogTag, "[Textures] anisotropia de material=%.1f",
+    platform::logPrint(platform::LogLevel::Info, LogTag, "[Textures] anisotropia de material=%.1f",
                         static_cast<double>(dirtRoadResources_.samplerAnisotropy()));
     if (emptyScene_) {
       if(!dirtRoadResources_.initializePrimitives(device,uploadContext_)) return false;
@@ -5453,64 +5458,64 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     if (!rebuildDrawOrders()) return false;
   }
   if (!createInstanceBuffer()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o buffer de instâncias.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o buffer de instâncias.");
     return false;
   }
   if (!createTextureResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar/upload da textura do cubo.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar/upload da textura do cubo.");
     return false;
   }
   if (materialPreview_ && !materialResources_.initialize(device,uploadContext_,materialAssets,forceTextureFallback,cancel))return false;
   if (cancel && cancel->load()) return false;
   if (!createDepthImage()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o depth buffer.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o depth buffer.");
     return false;
   }
   if (!createTemporalInputResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Temporal] Falha ao alocar as máscaras temporais.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Temporal] Falha ao alocar as máscaras temporais.");
     return false;
   }
   if (!createTextureDescriptors()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar os descritores de textura.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar os descritores de textura.");
     return false;
   }
   if (!createShadowResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar recursos de sombra direcional.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar recursos de sombra direcional.");
     return false;
   }
   if (!createSpectralWaterResources()) return false;
   if (!createEnvironmentDescriptors()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar descritores do ambiente HDRI.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar descritores do ambiente HDRI.");
     return false;
   }
   if (!createRenderPass()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o render pass instanciado.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o render pass instanciado.");
     return false;
   }
   if (!createPipeline()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o pipeline instanciado.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o pipeline instanciado.");
     return false;
   }
   if (!createMotionResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[Motion] Falha ao criar o passe de vetores por objeto.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[Motion] Falha ao criar o passe de vetores por objeto.");
     return false;
   }
   // Sem compute de skin a cena continua: os corpos ficam na pose de bind e o
   // log diz por quê (layoutSkinnedDraws).
   if (!createSkinningPipeline()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[Skin] pipeline compute de skin indisponível.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[Skin] pipeline compute de skin indisponível.");
     destroySkinningResources();
   }
   if (!createEditorGridPipeline()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o pipeline da grade editorial.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o pipeline da grade editorial.");
     return false;
   }
   if (!createSkyPipeline()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o pipeline do céu HDRI.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o pipeline do céu HDRI.");
     return false;
   }
   if (!createPostResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o pós-processamento.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o pós-processamento.");
     return false;
   }
   // Recusa do ampliador não derruba o renderer: a cena segue com o filtro
@@ -5521,23 +5526,23 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
   }
   createUiRenderer(materialAssets);
   if (!createRuntimeHudPipeline()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar o pipeline do HUD runtime.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar o pipeline do HUD runtime.");
     return false;
   }
   if (!createFramebuffers()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar os framebuffers instanciados.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar os framebuffers instanciados.");
     return false;
   }
   // Partículas são opcionais: a cena continua sem elas e o log diz por quê.
   if (!createParticleResources()) {
-    __android_log_print(ANDROID_LOG_WARN, LogTag, "[Particles] passe de partículas indisponível.");
+    platform::logPrint(platform::LogLevel::Warn, LogTag, "[Particles] passe de partículas indisponível.");
     destroyParticleResources();
   }
   // Opt-in and off by default (see setHzbOcclusionEnabled) -- a no-op that
   // returns true when disabled, so this never blocks initialization for the
   // renderer's existing, already-validated path.
   if (!createHzbResources()) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "Falha ao criar recursos de HZB.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "Falha ao criar recursos de HZB.");
     return false;
   }
   // Item 2.1.6 do plano: nomeia os objetos-chave deste renderer para que
@@ -5561,27 +5566,27 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
 
   const rhi::MemoryBudgetEntry bufferBudget =
       memoryAllocator_->budgetSnapshot().entries[static_cast<usize>(rhi::MemoryClass::Buffer)];
-  __android_log_print(ANDROID_LOG_INFO, LogTag, "Descritores: caminho=%s, capacidade bindless=%u.",
+  platform::logPrint(platform::LogLevel::Info, LogTag, "Descritores: caminho=%s, capacidade bindless=%u.",
                       useBindless_ ? "bindless" : "fallback", device.bindlessTextureCapacity());
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
                       "RHI/VMA: buffer de instâncias=%llu bytes; uso=%llu, limite=%llu bytes.",
                       static_cast<unsigned long long>(instanceBuffer_.sizeBytes()),
                       static_cast<unsigned long long>(bufferBudget.usedBytes),
                       static_cast<unsigned long long>(bufferBudget.limitBytes));
 
-  __android_log_print(ANDROID_LOG_INFO, LogTag,
+  platform::logPrint(platform::LogLevel::Info, LogTag,
                       "InstancedRenderer pronto: capacidade=%u, modo=%s.",
                       instanceCount_, emptyScene_ ? "empty-scene" : dirtRoadPreview_ ? "dirt-road" :
                       (materialPreview_ ? "material-preview" : (scenePreview_ ? "scene-preview" : "PoC-A")));
   if (dirtRoadPreview_)
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
                         "[DirtRoad] passes solid=%zu coverage=%zu transparent=%zu coverage_prepass=%s; frustum_culling=conservador indirect=%s.",
                         solidDrawOrder_.size(), coverageDrawOrder_.size(), transparentDrawOrder_.size(),
                         coveragePrepassEnabled_ ? "on" : "off",
                         useMultiDrawIndirect_ ? "multi-draw" : "cpu-fallback");
   const rhi::MemoryBudgetSnapshot snapshot = memoryAllocator_->budgetSnapshot();
   for (usize i = 0; i < rhi::MemoryClassCount; ++i) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag, "RHI/VMA [%s]: uso=%llu, pico=%llu bytes.",
+    platform::logPrint(platform::LogLevel::Info, LogTag, "RHI/VMA [%s]: uso=%llu, pico=%llu bytes.",
                         rhi::memoryClassName(static_cast<rhi::MemoryClass>(i)),
                         static_cast<unsigned long long>(snapshot.entries[i].usedBytes),
                         static_cast<unsigned long long>(snapshot.entries[i].peakBytes));
@@ -5929,7 +5934,7 @@ void InstancedRenderer::updateTextureStreaming(const platform::FreeCameraState &
   }
   if(failed && !streamingFailureLogged_) {
     // Memória da GPU esgotada ou envio recusado: a residência anterior fica.
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[Streaming] %llu troca(s) de residência recusadas; nível anterior mantido.",
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[Streaming] %llu troca(s) de residência recusadas; nível anterior mantido.",
                         static_cast<unsigned long long>(failed));
     streamingFailureLogged_=true;
   }
@@ -6030,7 +6035,7 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
                                                 std::span<const renderer::SharedAuthoringTexture> textures,
                                                 const DeformationLibrary &deformation) {
   if(!dirtRoadPreview_ || !rhiDevice_ || device_==VK_NULL_HANDLE) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Import] renderer sem contexto para absorver geometria.");
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[Import] renderer sem contexto para absorver geometria.");
     return false;
   }
   // Trocar buffers de vértice com um quadro em voo desenharia memória já
@@ -6046,7 +6051,7 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
     if(dirtTextureSlots_.size()>packageTextures) dirtTextureSlots_.resize(packageTextures);
     if(!useBindless_) {
       if(dirtRoadResources_.textureCount()>packageTextures)
-        __android_log_print(ANDROID_LOG_WARN,LogTag,"[Import] texturas importadas exigem descritores bindless; desenhadas sem textura.");
+        platform::logPrint(platform::LogLevel::Warn,LogTag,"[Import] texturas importadas exigem descritores bindless; desenhadas sem textura.");
       return;
     }
     dirtTextureSlots_.resize(packageTextures,baseTextureIndex_);
@@ -6055,7 +6060,7 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
                                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
       if(slot==rhi::kBindlessIndexInvalid) {
         // Capacidade esgotada: a textura fica branca, e isso é dito.
-        __android_log_print(ANDROID_LOG_WARN,LogTag,"[Import] capacidade bindless esgotada na textura %u.",texture);
+        platform::logPrint(platform::LogLevel::Warn,LogTag,"[Import] capacidade bindless esgotada na textura %u.",texture);
         dirtTextureSlots_.push_back(baseTextureIndex_);
         continue;
       }
@@ -6074,7 +6079,7 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
   if(!dirtRoadResources_.rebuildAuthoringLibrary(*rhiDevice_,uploadContext_,vertices,indices,draws,materials,textures,
                                                  deformation.meshLods)) {
     registerAuthoringTextures();
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,
+    platform::logPrint(platform::LogLevel::Error,LogTag,
         "[Import] biblioteca recusada: vertices=%zu indices=%zu desenhos=%zu materiais=%zu",
         vertices.size()/renderer::MapVertexStride,indices.size(),draws.size(),materials.size());
     return false;
@@ -6083,7 +6088,7 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
   // o próximo quadro a republicar tudo, em vez de casar poses novas com
   // topologia velha.
   registerAuthoringTextures();
-  __android_log_print(ANDROID_LOG_INFO,LogTag,
+  platform::logPrint(platform::LogLevel::Info,LogTag,
       "[Import] texturas importadas: %zu publicadas (%u reaproveitadas, %u enviadas), %zu slots bindless; geometria %s.",
       textures.size(),dirtRoadResources_.lastReusedTextures(),dirtRoadResources_.lastUploadedTextures(),
       authoringTextureSlots_.size(),dirtRoadResources_.lastGeometryReused()?"reaproveitada":"enviada");
@@ -6094,14 +6099,14 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
   authoredWaterLayers_.clear();authoredWaterFlowDepth_.clear();
   shadowCascadeDirtyMask_=0xffffffffu;
   if(!rebuildDrawOrders()) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Import] filas de desenho recusaram o pacote novo.");
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[Import] filas de desenho recusaram o pacote novo.");
     return false;
   }
   // G6-B: juntas por desenho e influências. Recusa quando o skin não casa com
   // a geometria publicada, em vez de deformar vértices de outro desenho.
   if(!uploadSkinningLibrary(deformation.skinInfluences,deformation.drawJoints,vertices.size()/renderer::MapVertexStride,
                             deformation.morphDeltas,deformation.drawMorphOffsets,deformation.drawMorphTargets)) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,
+    platform::logPrint(platform::LogLevel::Error,LogTag,
         "[Import] deformação inconsistente com a geometria: %zu influências, %zu desenhos, %zu floats de blend shape.",
         deformation.skinInfluences.size(),deformation.drawJoints.size(),deformation.morphDeltas.size());
     return false;
@@ -6111,26 +6116,26 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
   instanceBuffer_.reset();
   indirectBuffer_.reset();
   if(!createInstanceBuffer()) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Import] buffer de instancias recusado para %u desenhos.",instanceCount_);
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[Import] buffer de instancias recusado para %u desenhos.",instanceCount_);
     return false;
   }
   // Os descritores de culling e compactação apontavam para o buffer indireto
   // que acabou de ser substituído. Recriá-los é obrigatório; deixá-los velhos
   // faria a GPU escrever contagens de desenho em memória liberada.
   if(hzbWorkloadEligible_ && frameAttachmentPolicy_.depthSampled && !createHzbResources()) {
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[HZB] importação sem produtor válido; visibilidade permanece por frustum.");
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[HZB] importação sem produtor válido; visibilidade permanece por frustum.");
     destroyHzbResources();
   }
   if(!createDrawCullResources() || !createDrawCompactionResources()) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Import] recursos de culling recusaram o pacote novo.");
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[Import] recursos de culling recusaram o pacote novo.");
     return false;
   }
-  __android_log_print(ANDROID_LOG_INFO,LogTag,"[Import] pacote absorvido: %u desenhos, %zu vertices.",
+  platform::logPrint(platform::LogLevel::Info,LogTag,"[Import] pacote absorvido: %u desenhos, %zu vertices.",
       instanceCount_,dirtRoadResources_.pickingVertices().size()/renderer::MapVertexStride);
   if(!rebuildSpatialGeometry()) {
     spatialIndexBuffer_.reset();spatialIndirectBuffer_.reset();spatialIndirectCapacity_=0;
     spatialGeometryChunks_.clear();spatialSourceRanges_.clear();
-    __android_log_print(ANDROID_LOG_WARN,LogTag,"[SpatialGeometry] preparação recusada; desenhos originais preservados.");
+    platform::logPrint(platform::LogLevel::Warn,LogTag,"[SpatialGeometry] preparação recusada; desenhos originais preservados.");
   }
   return true;
 }
@@ -6141,7 +6146,7 @@ bool InstancedRenderer::rebuildSpatialGeometry() {
   if(!spatialGeometryEnabled_) return true;
   const auto &features=rhiDevice_->deviceFeatures();
   if(!features.multiDrawIndirect || !features.drawIndirectFirstInstance) {
-    __android_log_print(ANDROID_LOG_INFO,LogTag,"[SpatialGeometry] consumidor indisponível: multiDrawIndirect=%d drawIndirectFirstInstance=%d; caminho original ativo.",
+    platform::logPrint(platform::LogLevel::Info,LogTag,"[SpatialGeometry] consumidor indisponível: multiDrawIndirect=%d drawIndirectFirstInstance=%d; caminho original ativo.",
         features.multiDrawIndirect,features.drawIndirectFirstInstance);
     return true;
   }
@@ -6188,7 +6193,7 @@ bool InstancedRenderer::rebuildSpatialGeometry() {
   desc.usage=VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;desc.cpuAccess=rhi::CpuAccess::SequentialWrite;desc.preferDeviceMemory=false;
   if(!memoryAllocator_->createBuffer(desc,&spatialIndirectBuffer_) || !spatialIndirectBuffer_.mappedData()) return false;
   spatialCommands_.reserve(spatialIndirectCapacity_);
-  __android_log_print(ANDROID_LOG_INFO,LogTag,"[SpatialGeometry] fontes=%zu blocos=%zu indices_bytes=%zu comandos=%u tri_por_bloco=%u",
+  platform::logPrint(platform::LogLevel::Info,LogTag,"[SpatialGeometry] fontes=%zu blocos=%zu indices_bytes=%zu comandos=%u tri_por_bloco=%u",
       spatialSourceRanges_.size(),spatialGeometryChunks_.size(),partitionedIndices.size()*sizeof(u32),spatialIndirectCapacity_,settings.opaqueTrianglesPerChunk);
   return true;
 }
@@ -6238,12 +6243,12 @@ bool InstancedRenderer::rebuildDrawOrders() {
   // would select arbitrary level-0 chunks and silently drop the rest.
   if (!renderer::buildLodRenderGroups(dirtRoadResources_.draws(), solidDrawOrder_,
                                       lodGroups_, ungroupedSolidDrawOrder_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[LOD] grupos opacos de runtime inválidos.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[LOD] grupos opacos de runtime inválidos.");
     return false;
   }
   if (!renderer::buildLodRenderGroups(dirtRoadResources_.draws(), coverageDrawOrder_,
                                       coverageLodGroups_, ungroupedCoverageDrawOrder_)) {
-    __android_log_print(ANDROID_LOG_ERROR, LogTag, "[LOD] grupos alpha-test de runtime inválidos.");
+    platform::logPrint(platform::LogLevel::Error, LogTag, "[LOD] grupos alpha-test de runtime inválidos.");
     return false;
   }
   renderer::buildLodLevelZeroDrawOrder(lodGroups_, ungroupedSolidDrawOrder_,
@@ -6260,7 +6265,7 @@ bool InstancedRenderer::rebuildDrawOrders() {
       !renderingPolicy_.dynamicResolution.enabled &&
       renderer::shouldRunHzb(maximumHzbCandidates, hzbMinimumCandidateDraws_);
   if ((hzbOcclusionEnabled_ || hzbComputeEnabled_) && !hzbWorkloadEligible_) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[HZB] solicitado, mas dispensado antes da alocação: candidatos máximos=%u limiar=%u.",
         maximumHzbCandidates, hzbMinimumCandidateDraws_);
   }
@@ -6338,13 +6343,15 @@ bool InstancedRenderer::queueAuthoredPoses(std::span<const renderer::MapDrawStat
         (std::memcmp(next.pose.draw.boundsCenter,old.boundsCenter,sizeof(old.boundsCenter))==0 &&
          next.pose.draw.boundsRadius==old.boundsRadius);
     if(sameDither && sameModel && sameBounds) continue;
-    if(count==pendingMapPoses_.size() || next.route) return false;
+    if(next.route) return false;
     transformChanged|=!sameModel;
     auto update=next.pose;
     // Topology remains owned by the committed scene, including generated meshes.
     update.draw.firstIndex=current[i].firstIndex;update.draw.indexCount=current[i].indexCount;
     update.draw.vertexOffset=current[i].vertexOffset;update.draw.materialIndex=current[i].materialIndex;
-    pendingMapPoses_[count++]=update;
+    if(count==pendingMapPoses_.size()) pendingMapPoses_.push_back(update);
+    else pendingMapPoses_[count]=update;
+    ++count;
   }
   // Material, visibilidade e sombra não são pose e mudam sem que a hierarquia
   // mude. Durante o Play o documento autoral não é escrito, então o caminho de
@@ -6452,7 +6459,7 @@ bool InstancedRenderer::commitAuthoredScene() {
   }
   dirtRoadResources_.setAuthoredDraws(std::move(records));
   if(!layoutSkinnedDraws()) {
-    __android_log_print(ANDROID_LOG_ERROR,LogTag,"[Skin] regiões de saída do skin recusadas.");
+    platform::logPrint(platform::LogLevel::Error,LogTag,"[Skin] regiões de saída do skin recusadas.");
     return false;
   }
   if(!memoryAllocator_->flushBuffer(instanceBuffer_)) return false;
@@ -6484,8 +6491,9 @@ bool InstancedRenderer::queueMapDrawPose(u32 drawIndex, const float *model,
     pendingMapTransformChanged_|=transformChanged;
     return true;
   }
-  if (pendingMapPoseCount_ == pendingMapPoses_.size()) return false;
-  pendingMapPoses_[pendingMapPoseCount_++] = update;
+  if (pendingMapPoseCount_ == pendingMapPoses_.size()) pendingMapPoses_.push_back(update);
+  else pendingMapPoses_[pendingMapPoseCount_] = update;
+  ++pendingMapPoseCount_;
   pendingMapTransformChanged_|=transformChanged;
   return true;
 }
@@ -6555,7 +6563,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
         hzbPyramidValid_ = false;
         hzbPyramidCameraValid_ = false;
         temporalHistoryInitialized_ = false;
-        __android_log_print(ANDROID_LOG_INFO, LogTag,
+        platform::logPrint(platform::LogLevel::Info, LogTag,
             "[DynamicResolution] scale=%.3f render=%ux%u gpu=%.3fms budget=%.3fms.",
             static_cast<double>(resolution.scale), renderWidth(), renderHeight(),
             static_cast<double>(dynamicResolution_.decisionGpuMilliseconds()),
@@ -6753,7 +6761,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
         static_cast<int>(instanceCount_), sizeof(renderer::RenderInstance), renderer::RenderInstanceAbiVersion);
     const int status = count >= 0 && static_cast<u32>(count) <= instanceCount_ ? 0 : (count < 0 ? count : -5);
     if (status != lastExtractionStatus_)
-      __android_log_print(status == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, LogTag,
+      platform::logPrint(status == 0 ? platform::LogLevel::Info : platform::LogLevel::Error, LogTag,
           "[ScenePreview] extraction_status=%d capacity=%u", status, instanceCount_);
     lastExtractionStatus_ = status;
     drawnInstanceCount_ = status == 0 ? static_cast<u32>(count) : 0;
@@ -6786,7 +6794,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
       const float now[4]{postViewport.x,postViewport.y,postViewport.width,postViewport.height};
       if(!std::equal(now,now+4,lastViewport)||lastExtent[0]!=renderWidth()||lastExtent[1]!=renderHeight()) {
         std::copy(now,now+4,lastViewport);lastExtent[0]=renderWidth();lastExtent[1]=renderHeight();
-        __android_log_print(ANDROID_LOG_INFO,LogTag,
+        platform::logPrint(platform::LogLevel::Info,LogTag,
             "[ViewportEdge] fisica=%.6f,%.6f,%.6f,%.6f render=%ux%u alvo=%ux%u texels x=[%.3f,%.3f] y=[%.3f,%.3f]",
             postViewport.x,postViewport.y,postViewport.width,postViewport.height,renderWidth(),renderHeight(),
             renderTargetWidth(),renderTargetHeight(),postViewport.x*renderWidth(),(postViewport.x+postViewport.width)*renderWidth(),
@@ -7265,7 +7273,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
     const auto dynamicRect = [&](u32 cascade, u32 i) {
       return cascade < DynamicShadowCascades ? shadowDynamicRect_[cascade][i] : 0.0f;
     };
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[ShadowCache] cascatas regravadas=%u em %u quadros (%u cascatas); sujas por camera=%u poses=%u ossos=%u aparencia=%u; "
         "dois_mapas=%s dinamicos=%u desenhos dinamicos=%u flag=%.0f valido=%d forca=%d "
         "ret0=%.3f,%.3f,%.3f,%.3f ret1=%.3f,%.3f,%.3f,%.3f ret2=%.3f,%.3f ret3=%.3f,%.3f lado=%u",
@@ -8187,7 +8195,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
         prepareColorGrading(0,look,postEffectsEnabled&&look.active&&look.post);
     if(colorGradingThisFrame_!=colorGradingReported_) {
       colorGradingReported_=colorGradingThisFrame_;
-      __android_log_print(ANDROID_LOG_INFO,LogTag,"[ColorGrading] LUT 32^3 %s (forcada=%d, montagens=%u).",
+      platform::logPrint(platform::LogLevel::Info,LogTag,"[ColorGrading] LUT 32^3 %s (forcada=%d, montagens=%u).",
                           colorGradingThisFrame_?"por pixel":"desligada",colorGradingForced_?1:0,colorGradingRebuilds_);
     }
   }
@@ -8206,7 +8214,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
     preparePostChainTargets();
     if (recordFogResolve(camera) && !fogResolveReported_) {
       fogResolveReported_ = true;
-      __android_log_print(ANDROID_LOG_INFO, LogTag, "[PostFogResolve] névoa resolvida por texel antes do pós (%ux%u).",
+      platform::logPrint(platform::LogLevel::Info, LogTag, "[PostFogResolve] névoa resolvida por texel antes do pós (%ux%u).",
                           renderWidth(), renderHeight());
     }
     recordHalfAmbientOcclusion(camera);
@@ -8215,7 +8223,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
     recordDepthOfField(camera);
     if ((bloomChainThisFrame_ || halfAmbientOcclusionThisFrame_) && !postChainReported_) {
       postChainReported_ = true;
-      __android_log_print(ANDROID_LOG_INFO, LogTag, "[PostChain] bloom em cadeia=%d AO em meia resolucao=%d.",
+      platform::logPrint(platform::LogLevel::Info, LogTag, "[PostChain] bloom em cadeia=%d AO em meia resolucao=%d.",
                           bloomChainThisFrame_ ? 1 : 0, halfAmbientOcclusionThisFrame_ ? 1 : 0);
     }
   }
@@ -8276,7 +8284,7 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
   }
   if (presentStatus != rhi::SwapchainStatus::Ok) return presentStatus;
   if (dirtRoadPreview_ && (++renderedFrameCount_ == 1 || renderedFrameCount_ % 240 == 0)) {
-    __android_log_print(ANDROID_LOG_INFO, LogTag,
+    platform::logPrint(platform::LogLevel::Info, LogTag,
         "[Visibility] render=%ux%u scale=%.3f candidates=%u visible=%u culled=%u submitted_draws=%u triangles_visible=%llu/%llu triangles_submitted=%llu shadow_draws=%u/%u shadow_cascades=%u/%u shadow_cache_hit_frames=%llu hzb_tested=%u hzb_occluded=%u hzb_revived=%u hzb_motion_skip=%u hzb_budget_skip=%u gpu_cull=%s gpu_cull_tested=%u gpu_cull_occluded=%u gpu_cull_revived=%u gpu_cull_visible=%u",
         renderWidth(), renderHeight(), static_cast<double>(dynamicResolution_.scale()),
         visibilityTelemetry_.candidateDraws, visibilityTelemetry_.visibleDraws,
@@ -8303,4 +8311,4 @@ rhi::SwapchainStatus InstancedRenderer::drawFrame(float timeSeconds,
              : rhi::SwapchainStatus::Ok;
 }
 
-} // namespace ae::platform::android
+} // namespace ae::render

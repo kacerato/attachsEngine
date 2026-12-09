@@ -255,6 +255,8 @@ public final class AetherActivity extends NativeActivity {
     }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // 120 Hz: pedido explícito de modo da janela (ver DisplayRefresh).
+        DisplayRefresh.requestHighestRefreshRate(this, DisplayRefresh.targetFromIntent(this));
         android.content.SharedPreferences visibility=getSharedPreferences("render_visibility_v1",MODE_PRIVATE);
         solidLodError=savedWater(visibility,"solidError",0);
         foliageLodError=savedWater(visibility,"foliageError",0);

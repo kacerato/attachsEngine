@@ -248,7 +248,19 @@ bool VulkanSwapchain::recreate(u32 newWidth, u32 newHeight) {
   swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   swapchainInfo.preTransform = preTransform;
   swapchainInfo.compositeAlpha = compositeAlpha;
-  swapchainInfo.presentMode = VK_PRESENT_MODE_FIFO_KHR; // sempre suportado, vsync — ponto de partida seguro
+  // FIFO é sempre suportado (vsync). Outro modo só entra se a surface o anunciar.
+  VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+  if (preferredPresentMode_ != VK_PRESENT_MODE_FIFO_KHR) {
+    u32 modeCount = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice_, surface_, &modeCount, nullptr);
+    VkPresentModeKHR modes[16]{};
+    modeCount = modeCount > 16 ? 16 : modeCount;
+    if (vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice_, surface_, &modeCount, modes) >= 0) {
+      for (u32 i = 0; i < modeCount; ++i)
+        if (modes[i] == preferredPresentMode_) presentMode = preferredPresentMode_;
+    }
+  }
+  swapchainInfo.presentMode = presentMode;
   swapchainInfo.clipped = VK_TRUE;
   swapchainInfo.oldSwapchain = oldSwapchain;
 
@@ -309,6 +321,7 @@ bool VulkanSwapchain::recreate(u32 newWidth, u32 newHeight) {
   // antigos podem ser liberados e os novos publicados de forma atômica.
   destroySwapchainObjects();
   swapchain_ = newSwapchain;
+  presentMode_ = presentMode;
   format_ = chosen.format;
   extent_ = extent;
   surfaceTransform_ = transform;
@@ -373,6 +386,7 @@ SwapchainStatus VulkanSwapchain::acquireNextImage(u32 *outImageIndex) {
 
 SwapchainStatus VulkanSwapchain::present(u32 imageIndex) {
   if (imageIndex >= imageCount_) return SwapchainStatus::FatalError;
+  lastPresentedImage_ = imageIndex;
   const VkSemaphore waitSemaphore = renderFinishedSemaphores_[imageIndex];
   VkPresentInfoKHR presentInfo{};
   presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;

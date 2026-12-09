@@ -382,13 +382,13 @@ inline constexpr std::array<ComponentEnum,5> meshRendererEnums{{
     [](const ComponentValue &v){return static_cast<const MeshRenderer&>(v).castShadows;},
     [](ComponentValue &v,u32 value){static_cast<MeshRenderer&>(v).castShadows=value;},
     {"Iluminação","","Ligado respeita a face do material; Dupla face projeta pelas duas; Só sombra some da câmera",nullptr,nullptr,
-     "render.shadow.renderer","platform/android/instanced_renderer.cpp → passes de sombra",Invalidate::ShadowMap},true},
+     "render.shadow.renderer","render/instanced_renderer.cpp → passes de sombra",Invalidate::ShadowMap},true},
   // G3c: Receive Global Illumination (Lightmaps / Light Probes) da Unity 6.
   {"receive_gi","Receber iluminação global",meshReceiveGiOptions,
     [](const ComponentValue &v){return static_cast<const MeshRenderer&>(v).receiveGlobalIllumination;},
     [](ComponentValue &v,u32 value){static_cast<MeshRenderer&>(v).receiveGlobalIllumination=value;},
     {"Iluminação","","Lightmaps recebe a luz assada na UV2; Sondas de luz usa as sondas em volta, como um objeto que se move",
-     meshContributesGi,nullptr,"render.gi.baked","renderer/lightmap_data.h → platform/android/instanced_probes.inl",Invalidate::Draw|Invalidate::Probes}},
+     meshContributesGi,nullptr,"render.gi.baked","renderer/lightmap_data.h → render/instanced_probes.inl",Invalidate::Draw|Invalidate::Probes}},
   // PK-6: Probes do Mesh Renderer da Unity 6, agora com consumidor.
   {"light_probes","Sondas de luz",meshLightProbeOptions,
     [](const ComponentValue &v){return static_cast<const MeshRenderer&>(v).lightProbes;},

@@ -30,7 +30,7 @@
             "cpp": "nullptr"
           },
           "capability": "render.motion_vectors",
-          "consumer": "platform/android/instanced_motion.inl → passe de movimento com pose anterior"
+          "consumer": "render/instanced_motion.inl → passe de movimento com pose anterior"
         }
       }
     }

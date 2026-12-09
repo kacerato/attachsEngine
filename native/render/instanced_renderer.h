@@ -18,7 +18,8 @@
 
 #include "core/base.h"
 #include "profiler/frame_statistics.h"
-#include "platform/android/dotnet_host.h"
+#include "platform/managed_functions.h"
+#include "platform/asset_source.h"
 #include "rhi/bindless_registry.h"
 #include "rhi/compute.h"
 #include "rhi/water_spectral_compute.h"
@@ -49,10 +50,10 @@
 #include "renderer/shadow_cascades.h"
 #include "renderer/shadow_atlas.h"
 #include "renderer/water_surface.h"
-#include "platform/android/material_preview_resources.h"
-#include "platform/android/material_standalone_preview_resources.h"
+#include "render/material_preview_resources.h"
+#include "render/material_standalone_preview_resources.h"
 #include "renderer/render_view.h"
-#include "platform/android/dirt_road_resources.h"
+#include "render/dirt_road_resources.h"
 #include "platform/free_camera_controller.h"
 
 #include <array>
@@ -60,7 +61,7 @@
 #include <deque>
 #include <vector>
 
-namespace ae::platform::android {
+namespace ae::render {
 
 struct PostPushConstants;
 
@@ -89,8 +90,8 @@ public:
   // `dotNetHost` precisa já estar inicializado (ver DotNetHost::isReady) —
   // resolve o ponteiro de FillInstanceBuffer uma vez aqui, não a cada frame.
   bool initialize(rhi::VulkanDevice &device, rhi::VulkanSwapchain &swapchain,
-                  DotNetHost &dotNetHost, u32 instanceCount, bool scenePreview = false,
-                  AAssetManager *materialAssets = nullptr, bool forceTextureFallback = false,
+                  platform::ManagedFunctions &dotNetHost, u32 instanceCount, bool scenePreview = false,
+                  platform::AssetSource *materialAssets = nullptr, bool forceTextureFallback = false,
                   const std::atomic<bool> *cancel = nullptr, bool dirtRoadPreview = false,
                   const char *mapAssetRoot = "dirt_road", bool emptyScene = false);
   void shutdown();
@@ -146,7 +147,7 @@ public:
     view=completedPreview_;success=previewCompletionSuccess_;completedPreview_={};return true;
   }
   const std::string &cameraPreviewDiagnostic() const {return previewDiagnostic_;}
-  // PK-6: sondas de reflexo e de luz (platform/android/instanced_probes.inl).
+  // PK-6: sondas de reflexo e de luz (render/instanced_probes.inl).
   // A cena publica as sondas acesas junto das luzes; os recursos assados e o
   // conjunto tetraedralizado das sondas de luz chegam quando o editor os carrega.
   struct ProbeCaptureRequest {
@@ -355,9 +356,10 @@ public:
                                 const DeformationLibrary &deformation = {});
   // Desenhos com skin deformados pelo compute no último quadro.
   u32 profileSkinnedDraws() const noexcept { return skinnedDrawsThisFrame_; }
+  u32 profileSkinnedDrawsSkipped() const noexcept { return skinnedDrawsSkippedThisFrame_; }
 
 
-  // Partículas (G5, platform/android/instanced_particles.inl): o quadro da
+  // Partículas (G5, render/instanced_particles.inl): o quadro da
   // simulação, já ordenado, trocado por valor a cada quadro; o que o passe
   // desenhou e quanto custou na GPU volta em `particleStats`.
   void queueParticles(renderer::particles::ParticleFrame &frame);
@@ -492,6 +494,13 @@ public:
   bool punctualLightMaskEnabled() const { return punctualLightMaskEnabled_; }
   // G1: PCF largo por quatro textureGather; desligado volta às nove buscas filtradas (A/B).
   void setShadowGatherEnabled(bool enabled) { shadowGatherEnabled_ = enabled; }
+  // F1.3 (estudo Filament, ShadowMapManager.cpp:1404): atlas de sombra em
+  // D16_UNORM em vez de D32_SFLOAT. Metade da banda de escrita/leitura e da
+  // memória dos três atlas (sol estático, sol dinâmico, luzes locais). A cena e
+  // o HZB continuam em D32. Vale a partir da próxima criação de recursos.
+  void setShadowDepth16Enabled(bool enabled) { shadowDepth16_ = enabled; }
+  bool shadowDepth16Enabled() const { return shadowDepth16_; }
+  VkFormat shadowDepthFormat() const { return shadowDepthFormat_; }
   bool shadowGatherEnabled() const { return shadowGatherEnabled_; }
   bool pointLightingSpecializationLastFrame() const { return pointLightingSpecializationLastFrame_; }
   // Chave diagnóstica de A/B, no mesmo espírito de GpuCostIsolation: força o
@@ -831,7 +840,7 @@ private:
   void recordRuntimeHud(u32 imageIndex, const renderer::RuntimeHudState &hud);
   // Carrega os atlas do APK e monta a pipeline. Falhar aqui NÃO derruba o
   // renderer: uma cena sem interface ainda é uma cena, e o log diz o motivo.
-  void createUiRenderer(AAssetManager *assets);
+  void createUiRenderer(platform::AssetSource *assets);
   void recordUiOverlay(u32 imageIndex);
   bool prepareUiOverlay(u32 imageIndex);
   void recordUiContents();
@@ -858,6 +867,10 @@ private:
     // cascatas onde o corpo estava ou está.
     std::array<float, 4> shadowBounds{};
     bool hasShadowBounds = false;
+    // F8: a saída em skinVertices_ já tem pose atual == anterior (vetor de
+    // movimento zero) para estas influências; parado, não redespacha.
+    bool settled = false, dispatchThisFrame = true;
+    u32 settledInfluences = 0;
   };
   struct PendingSkin {
     std::shared_ptr<const std::vector<float>> palette, weights;
@@ -889,7 +902,7 @@ private:
   VkPipeline motionSkinnedPipeline_ = VK_NULL_HANDLE;
   bool skinningDescriptorsDirty_ = true;
   bool skinningUnavailableReported_ = false;
-  u32 skinnedDrawsThisFrame_ = 0;
+  u32 skinnedDrawsThisFrame_ = 0, skinnedDrawsSkippedThisFrame_ = 0;
   // Máscaras R8 de reatividade e composição, anexos 2 e 3 do passe principal.
   bool createTemporalInputResources();
   void destroyTemporalInputResources();
@@ -1211,7 +1224,9 @@ private:
   VkPipeline pointLightingDistantPipeline_ = VK_NULL_HANDLE;
   VkPipeline pointLightingMaterialPipelines_[renderer::MaterialFeatureVariantCount]{};
   bool pointLightingSpecializationEnabled_ = true;
-  bool punctualLightMaskEnabled_ = false;
+  // Padrão desde o A/B de 23/10/2026 (Vila S: -0,44 ms de GPU); o shell Android
+  // já ligava por opção, agora o renderer nasce igual em todas as plataformas.
+  bool punctualLightMaskEnabled_ = true;
   bool shadowGatherEnabled_ = true;
   bool pointLightingSpecializationLastFrame_ = false;
   VkPipeline coverageDistantPipeline_ = VK_NULL_HANDLE;
@@ -1436,6 +1451,15 @@ private:
   renderer::ShadowAtlasReport localShadowReport_{};
   rhi::VulkanSampler shadowSampler_{};
   VkFormat shadowDepthFormat_ = VK_FORMAT_UNDEFINED;
+  // Padrão desde 12/2026: imagem igual ao D32 na comparação de pixels (lavapipe,
+  // máx. 13/255 em 4 pixels). A/B no aparelho pendente; aether.shadow_d16=false volta.
+  bool shadowDepth16_ = true;
+  // O bias constante do Vulkan é multiplicado pela menor unidade do formato:
+  // 2^-16 em D16_UNORM, 2^(e-23) em D32_SFLOAT (e = expoente da maior
+  // profundidade, -1 para o intervalo [0,5;1) das cascatas). Para o mesmo
+  // deslocamento em metros, o fator constante em D16 é 2^-24/2^-16 = 1/256.
+  // O bias por inclinação não depende do formato.
+  float shadowBiasConstantFormatScale_ = 1.0f;
   renderer::ShadowCascade shadowCascades_[renderer::MaximumShadowCascades]{};
   u32 shadowCascadeCount_ = 0;
   u32 shadowCascadeDirtyMask_ = 0xffffffffu;
@@ -1674,7 +1698,9 @@ private:
   renderer::ResolvedRenderingPolicy renderingPolicy_{};
   renderer::WaterProfile waterProfile_ = renderer::defaultOceanWaterProfile();
   renderer::WaterShadingSettings waterShading_{};
-  std::array<renderer::MapDrawUpdate, 128> pendingMapPoses_{};
+  // F2: sem teto. Com 128 fixos, o 129º corpo que se movia no quadro fazia
+  // queueAuthoredPoses recusar o lote e a cena inteira era republicada.
+  std::vector<renderer::MapDrawUpdate> pendingMapPoses_;
   u32 pendingMapPoseCount_ = 0;
   // Um vetor por desenho que se moveu no quadro, sem teto fixo: exceder uma
   // capacidade pequena descartava o histórico da cena inteira.
@@ -1938,4 +1964,4 @@ private:
   bool lodSelectionAppliedLastFrame_ = false;
 };
 
-} // namespace ae::platform::android
+} // namespace ae::render

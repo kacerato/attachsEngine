@@ -37,7 +37,7 @@
       "requirements": {
         "cpp": "skinnedMeshRequirements"
       },
-      "consumer": "editor/editor_map_scene.cpp → paleta; platform/android/instanced_skinning.inl → compute",
+      "consumer": "editor/editor_map_scene.cpp → paleta; render/instanced_skinning.inl → compute",
       "capability": "render.skinning",
       "invalidates": {
         "cpp": "Invalidate::Draw|Invalidate::ShadowMap"
@@ -99,7 +99,7 @@
       "type": "LineRenderer",
       "name": "Linha",
       "description": "Faixa por uma lista de pontos, com largura, cor e material de partícula",
-      "consumer": "runtime/scene_lines.cpp → platform/android/instanced_particles.inl",
+      "consumer": "runtime/scene_lines.cpp → render/instanced_particles.inl",
       "capability": "render.lines",
       "invalidates": {"cpp": "Invalidate::Draw"},
       "subfamily": "Efeitos",

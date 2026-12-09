@@ -85,6 +85,8 @@ public final class AetherActivity extends NativeActivity {
         intent.putExtra("aether.material_preview", false);
         intent.putExtra("aether.water_fft", false);
         super.onCreate(state);
+        // 120 Hz: pedido explícito de modo da janela (ver DisplayRefresh).
+        DisplayRefresh.requestHighestRefreshRate(this, DisplayRefresh.targetFromIntent(this));
         // Tela acesa enquanto o editor esta aberto (a janela do app, nao a
         // configuracao do aparelho): autoria e Play nao apagam no meio.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
