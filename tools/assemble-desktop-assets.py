@@ -11,6 +11,11 @@ Os arquivos cozidos estão no Git LFS. Se só houver ponteiros, rode antes:
 
 Uso:
     python tools/assemble-desktop-assets.py --out build/desktop-assets
+
+Com --bc7-cook <astra_texture_cook>, coze também o `<nome>-bc7.aetex` de cada
+textura (a partir do mestre ASTC em resolução cheia), para que GPUs sem ASTC
+(Windows) não codifiquem nada na primeira abertura:
+    python tools/assemble-desktop-assets.py --bc7-cook build/astra_texture_cook.exe
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import argparse
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -72,6 +78,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "desktop-assets")
     parser.add_argument("--scenes", default="dirt_road,ocean,material_preview",
                         help="cenas a copiar, separadas por vírgula")
+    parser.add_argument("--bc7-cook", type=Path, default=None,
+                        help="executável astra_texture_cook; coze o BC7 das cenas copiadas")
     args = parser.parse_args()
     out: Path = args.out.resolve()
     problems: list[str] = []
@@ -95,6 +103,11 @@ def main() -> int:
         if len(problems) > 40:
             print(f"  ... e mais {len(problems) - 40}", file=sys.stderr)
         return 1
+    if args.bc7_cook:
+        for scene in filter(None, args.scenes.split(",")):
+            if subprocess.run([str(args.bc7_cook), str(out / scene)]).returncode != 0:
+                print(f"BC7: cozimento de {scene} recusou texturas (ver acima)", file=sys.stderr)
+                return 1
     print(f"Assets do desktop prontos em {out}")
     return 0
 

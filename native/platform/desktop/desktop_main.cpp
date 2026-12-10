@@ -21,6 +21,7 @@
 #include "platform/log.h"
 #include "platform/managed_functions.h"
 #include "render/instanced_renderer.h"
+#include "render/texture_asset_loader.h"
 #include "renderer/rendering_policy.h"
 #include "rhi/device.h"
 
@@ -68,6 +69,10 @@ struct Options {
   bool orbit = false; // câmera gira devagar: evita medir só uma pose parada
   // --pipeline-cache arquivo|off. Padrão: pasta de cache do usuário.
   std::string pipelineCache = "auto";
+  // --texture-bc7 on|off|sem-cache|pasta: em GPU sem ASTC, usa o `-bc7.aetex` do
+  // pacote ou codifica em BC7 o mestre ASTC (ou a reserva RGBA8), com cache em
+  // disco (padrão: pasta de cache do usuário/textures; sem-cache: só memória).
+  std::string textureBc7 = "on";
   u32 heapTrace = 0;  // --heap-trace N: top N locais que alocam no drawFrame
 };
 
@@ -101,6 +106,7 @@ bool parseOptions(int argc, char **argv, Options &options) {
     else if (arg == "--report") options.report = value("--report");
     else if (arg == "--orbit") options.orbit = true;
     else if (arg == "--pipeline-cache") options.pipelineCache = value("--pipeline-cache");
+    else if (arg == "--texture-bc7") options.textureBc7 = value("--texture-bc7");
     else if (arg == "--heap-trace") options.heapTrace = static_cast<u32>(std::atoi(value("--heap-trace")));
     else if (arg == "--screenshot") options.screenshot = value("--screenshot");
     else if (arg == "--gameplay-camera") options.gameplayCamera = true;
@@ -161,9 +167,8 @@ struct Series {
 
 // Pasta de cache por usuário: %LOCALAPPDATA%\\Astra no Windows, $XDG_CACHE_HOME
 // ou ~/.cache/astra no Linux. Falhar em criá-la só desliga a persistência.
-std::string resolvePipelineCachePath(const std::string &option) {
-  if (option == "off" || option.empty()) return {};
-  if (option != "auto") return option;
+// Pasta de cache do usuário: %LOCALAPPDATA%\Astra ou $XDG_CACHE_HOME/astra.
+std::filesystem::path userCacheDirectory() {
   std::filesystem::path base;
 #if defined(_WIN32)
   if (const char *local = std::getenv("LOCALAPPDATA")) base = std::filesystem::path(local) / "Astra";
@@ -175,7 +180,24 @@ std::string resolvePipelineCachePath(const std::string &option) {
   std::error_code error;
   std::filesystem::create_directories(base, error);
   if (error) return {};
-  return (base / "pipeline.cache").string();
+  return base;
+}
+
+std::string resolvePipelineCachePath(const std::string &option) {
+  if (option == "off" || option.empty()) return {};
+  if (option != "auto") return option;
+  const auto base = userCacheDirectory();
+  return base.empty() ? std::string() : (base / "pipeline.cache").string();
+}
+
+render::TextureTranscodeOptions resolveTextureTranscode(const std::string &option) {
+  render::TextureTranscodeOptions transcode;
+  transcode.bc7 = option != "off";
+  if (!transcode.bc7) return transcode;
+  if (option == "sem-cache") return transcode;
+  if (option != "on") transcode.cacheDirectory = option;
+  else if (const auto base = userCacheDirectory(); !base.empty()) transcode.cacheDirectory = (base / "textures").string();
+  return transcode;
 }
 
 class DesktopShell final {
@@ -195,6 +217,7 @@ public:
     }
     surface_ = window_.createSurface(device_.instance());
     device_.setPipelineCachePath(resolvePipelineCachePath(options_.pipelineCache));
+    render::setTextureTranscodeOptions(resolveTextureTranscode(options_.textureBc7));
     if (surface_ == VK_NULL_HANDLE || !device_.initializeDevice(surface_, true)) {
       platform::logPrint(platform::LogLevel::Error, LogTag, "Nenhuma GPU apresenta nesta surface.");
       return false;
@@ -559,7 +582,7 @@ int main(int argc, char **argv) {
                  "       [--headless] [--present fifo|mailbox|immediate] [--target-hz 120]\n"
                  "       [--preset auto|c|b|a|s] [--scale F] [--drs on|off] [--frames N --warmup N]\n"
                  "       [--orbit] [--report arquivo.json] [--screenshot quadro.ppm] [--shadow-d16 on|off]\n"
-                 "       [--heap-trace N] [--pipeline-cache arquivo|off]\n"
+                 "       [--heap-trace N] [--pipeline-cache arquivo|off] [--texture-bc7 on|off|sem-cache|pasta]\n"
                  "variáveis: AE_VULKAN_VALIDATION=1 (camada Khronos), AE_VULKAN_DEVICE=índice|nome (GPU)\n");
     return 2;
   }

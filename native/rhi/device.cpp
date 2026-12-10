@@ -839,6 +839,10 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
   vkGetPhysicalDeviceFeatures(physicalDevice_, &supportedFeatures);
   VkPhysicalDeviceFeatures enabledFeatures{};
   enabledFeatures.textureCompressionASTC_LDR = supportedFeatures.textureCompressionASTC_LDR;
+  // BC7 (BPTC) é o formato comprimido das GPUs de desktop, que em geral não
+  // amostram ASTC: sem a feature ligada o formato fica recusado mesmo com o
+  // hardware pronto, e as texturas do Windows subiriam em RGBA8.
+  enabledFeatures.textureCompressionBC = supportedFeatures.textureCompressionBC;
   // Core features still need explicit device enablement. Consumers use the
   // enabled capability exposed below instead of re-querying physical support.
   enabledFeatures.multiDrawIndirect = supportedFeatures.multiDrawIndirect;

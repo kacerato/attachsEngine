@@ -274,6 +274,16 @@ target_include_directories(aether_astcenc SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_D
 # útil dentro dele; o nosso adaptador continua com as flags do build.
 target_compile_options(aether_astcenc PRIVATE -w -fno-rtti -fno-exceptions -O2)
 
+# bc7enc (bc7enc_rdo, MIT): codificador e decodificador BC7 para GPUs de desktop
+# sem ASTC (Windows). Origem e commit em third_party/bc7enc/VERSION.txt; como o
+# astcenc, sem as flags estritas e otimizado em qualquer tipo de build (em -O0
+# o cozimento de um mapa leva minutos). O adaptador renderer/bc7_codec.cpp é
+# nosso, com -Werror.
+add_library(aether_bc7 STATIC third_party/bc7enc/bc7enc.cpp third_party/bc7enc/bc7decomp.cpp)
+target_include_directories(aether_bc7 SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bc7enc)
+target_compile_options(aether_bc7 PRIVATE -w -fno-rtti -fno-exceptions -O2)
+set_target_properties(aether_bc7 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # xatlas (G3c, Generate Lightmap UVs): parametrização de malha, MIT, vendorizado
 # com origem e hash em third_party/xatlas/VERSION.txt. Como os codecs, entra
 # antes das flags estritas, sem RTTI nem exceções, e otimizado mesmo no Debug
@@ -469,6 +479,8 @@ add_library(aether_renderer STATIC
   renderer/mesh_report.cpp
   renderer/texture_streaming.cpp
   renderer/authoring_texture.cpp
+  renderer/bc7_codec.cpp
+  renderer/astc_decode.cpp
   renderer/texture_level_reader.cpp
   renderer/spatial_render_chunks.cpp
   renderer/static_collision_mesh.cpp
@@ -489,6 +501,7 @@ target_include_directories(aether_renderer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # O render graph deixa de ser alvo apenas de teste: a politica de anexos do
 # frame (load/store e memoryless do depth) e derivada dele, nao escrita a mao.
 target_link_libraries(aether_renderer PUBLIC aether_core aether_rendergraph)
+target_link_libraries(aether_renderer PRIVATE aether_bc7 aether_astcenc)
 
 # --- aether_assets: registro de recursos do projeto ------------------------
 # Identidade (GUID), caminho, hash de conteudo, versao do importador,
@@ -845,6 +858,10 @@ target_link_libraries(aether_render PUBLIC aether_rhi aether_renderer aether_ima
 # no Windows, o vulkan-1.lib do Vulkan SDK (ou -DAETHER_VULKAN_LIBRARY=...);
 # no Linux, libvulkan. Sem loader o alvo não é criado e o resto do host segue.
 if(NOT ANDROID)
+  # Cozimento BC7 dos pacotes para GPUs de desktop (Windows). Não chama Vulkan:
+  # usa só o codec e as tabelas de tamanho do RHI.
+  add_executable(astra_texture_cook platform/desktop/texture_cook_main.cpp)
+  target_link_libraries(astra_texture_cook PRIVATE aether_renderer aether_rhi)
   set(AETHER_VULKAN_LIBRARY "" CACHE FILEPATH "Biblioteca do loader Vulkan para astra_desktop")
   if(NOT AETHER_VULKAN_LIBRARY)
     find_library(AETHER_VULKAN_LIBRARY_FOUND NAMES vulkan-1 vulkan
@@ -1119,6 +1136,7 @@ if(NOT ANDROID)
     ../tests/native/test_editor_map_scene.cpp
     ../tests/native/test_frame_memory.cpp
     ../tests/native/test_vulkan_base.cpp
+    ../tests/native/test_bc7.cpp
     ../tests/native/test_project_source_reopen.cpp
     # Conta new/delete por thread: orçamento de heap por quadro nos testes.
     platform/heap_counter.cpp

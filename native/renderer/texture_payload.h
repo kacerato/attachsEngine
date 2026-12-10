@@ -34,6 +34,8 @@ inline bool decodeTextureHeader(std::span<const u8> bytes, u64 fileSize, Texture
   case 3:d.format=VK_FORMAT_R8G8B8A8_SRGB;break;
   case 4:d.format=VK_FORMAT_R8G8B8A8_UNORM;break;
   case 5:d.format=VK_FORMAT_R16G16B16A16_SFLOAT;break;
+  case 6:d.format=VK_FORMAT_BC7_SRGB_BLOCK;break;
+  case 7:d.format=VK_FORMAT_BC7_UNORM_BLOCK;break;
   default:return false;
   }
   d.usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -42,6 +44,30 @@ inline bool decodeTextureHeader(std::span<const u8> bytes, u64 fileSize, Texture
   if (data.payloadBytes==0 || data.payloadBytes!=rhi::sampledChainByteSize(d) ||
       data.payloadBytes>512ull*1024*1024 || fileSize!=32+data.payloadBytes) return false;
   out=data; return true;
+}
+// Código AETX de cada formato, o inverso de `decodeTextureHeader`; 0 quando o
+// formato não tem código.
+inline u32 textureFormatCode(VkFormat format) {
+  switch(format) {
+  case VK_FORMAT_ASTC_6x6_SRGB_BLOCK:return 1;
+  case VK_FORMAT_ASTC_6x6_UNORM_BLOCK:return 2;
+  case VK_FORMAT_R8G8B8A8_SRGB:return 3;
+  case VK_FORMAT_R8G8B8A8_UNORM:return 4;
+  case VK_FORMAT_R16G16B16A16_SFLOAT:return 5;
+  case VK_FORMAT_BC7_SRGB_BLOCK:return 6;
+  case VK_FORMAT_BC7_UNORM_BLOCK:return 7;
+  default:return 0;
+  }
+}
+// Cabeçalho AETX v1 (32 bytes, little-endian explícito) para `description` com
+// a cadeia completa de `payloadBytes`.
+inline bool encodeTextureHeader(const rhi::ImageDesc &description,u64 payloadBytes,u8 (&header)[32]) {
+  const u32 code=textureFormatCode(description.format);
+  if(!code||!payloadBytes) return false;
+  const u32 words[8]{0x58544541u,1u,description.width,description.height,code,description.mipLevels,
+                     static_cast<u32>(payloadBytes),static_cast<u32>(payloadBytes>>32)};
+  for(u32 i=0;i<8;++i) for(u32 b=0;b<4;++b) header[i*4+b]=static_cast<u8>(words[i]>>(8*b));
+  return true;
 }
 inline u32 chooseResidentMip(const rhi::ImageDesc &description,u32 maxDimension,u64 budget,
                              u32 minimumMip=0) {
@@ -72,5 +98,19 @@ inline TextureResidentRange chooseResidentRange(const rhi::ImageDesc &source,u32
   }
   range.byteSize=rhi::sampledChainByteSize(range.description);
   return range;
+}
+// Lado do bloco de um formato ASTC LDR (0 se não for um) e seu espaço de cor;
+// alimentam decodeAstcChain, que não conhece Vulkan.
+inline u32 astcBlockSide(VkFormat format) {
+  switch (format) {
+  case VK_FORMAT_ASTC_4x4_SRGB_BLOCK: case VK_FORMAT_ASTC_4x4_UNORM_BLOCK: return 4;
+  case VK_FORMAT_ASTC_6x6_SRGB_BLOCK: case VK_FORMAT_ASTC_6x6_UNORM_BLOCK: return 6;
+  case VK_FORMAT_ASTC_8x8_SRGB_BLOCK: case VK_FORMAT_ASTC_8x8_UNORM_BLOCK: return 8;
+  default: return 0;
+  }
+}
+inline bool astcSrgb(VkFormat format) {
+  return format == VK_FORMAT_ASTC_4x4_SRGB_BLOCK || format == VK_FORMAT_ASTC_6x6_SRGB_BLOCK ||
+         format == VK_FORMAT_ASTC_8x8_SRGB_BLOCK;
 }
 } // namespace ae::renderer

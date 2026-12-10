@@ -310,7 +310,7 @@ bool DirtRoadResources::initialize(rhi::VulkanDevice &device, rhi::VulkanUploadC
       "[DirtRoad] ready assets=%s source_draws=%u render_chunks=%zu materials=%u textures=%u triangles=%u encoding=%s load_ms=%.3f",
       assetRoot, header_.drawCount, draws_.size(), header_.materialCount, header_.textureCount,
       header_.triangleCount,
-      astc ? "ASTC6x6" : "RGBA8-fallback",
+      astc ? "ASTC6x6" : features.textureCompressionBC && textureTranscodeOptions().bc7 ? "BC7" : "RGBA8-fallback",
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
   return true;
 }

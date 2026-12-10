@@ -1,0 +1,12 @@
+bc7enc (bc7enc_rdo) — codificador e decodificador BC7 de Richard Geldreich, Jr.
+
+Origem:   https://github.com/richgel999/bc7enc_rdo
+Commit:   b9438627eef73a1157e84201b6fa6eb2ffd6d9f0 (HEAD de master em 2026-12-10)
+Licença:  MIT ou domínio público (Unlicense), à escolha — LICENSE. Escolhida: MIT.
+Arquivos: bc7enc.h/.cpp (codificador de bloco, modos 1/5/6/7) e
+          bc7decomp.h/.cpp (decodificador de referência). Sem a ferramenta de
+          linha de comando, sem o RDO (ert/utils), sem o bc7e.ispc (Apache 2.0).
+
+Uso: renderer/bc7_codec.cpp codifica cadeias RGBA8 em BC7 para GPUs
+de desktop sem ASTC (Windows). O decodificador alimenta prévias e testes.
+Sem alterações locais.

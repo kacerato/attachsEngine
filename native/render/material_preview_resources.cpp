@@ -54,7 +54,7 @@ bool MaterialPreviewResources::initialize(rhi::VulkanDevice &device,rhi::VulkanU
     }
   }
   platform::logPrint(platform::LogLevel::Info,"Aether.Android",
-      "[MaterialPreview] ready triangles=%u textures=%s load_ms=%.3f",indexCount_/3,astc?"ASTC6x6":"RGBA8-fallback",
+      "[MaterialPreview] ready triangles=%u textures=%s load_ms=%.3f",indexCount_/3,astc?"ASTC6x6":features.textureCompressionBC&&textureTranscodeOptions().bc7?"BC7":"RGBA8-fallback",
       std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count());
   return true;
 }

@@ -25,7 +25,7 @@ ou no POCO.
 | Validação só no Android debug | sem rede de segurança no PC | **corrigido (opt-in)** |
 | 1 quadro em voo; `vkDeviceWaitIdle` dentro de `drawFrame` (troca de HDRI), sondas, água, prévia da câmera | gargalo de CPU/GPU | **pendente** — medir CPU do `drawFrame` no POCO antes |
 | Swapchain `Suboptimal/OutOfDate` reconstrói o renderer inteiro | engasgo ao girar a tela | **pendente** |
-| Texturas só ASTC (sem BC7/ETC2) | **lacuna no Windows**: desktop sem ASTC cai em fallback | **pendente** (o transcoder basisu existe; falta codificador) |
+| Texturas só ASTC (sem BC7/ETC2) | **lacuna no Windows**: desktop sem ASTC cai na reserva RGBA8 de 512 px | **BC7 implementado** — ver `BC7-DESKTOP-2026-12-10.md`; ETC2 pendente |
 | Camadas mortas: `rhi/render_graph_vulkan`, caches de pipeline por chave, `TriangleRenderer` | dívida | anotado |
 
 ### Importação
@@ -208,8 +208,8 @@ controle da barra tem comportamento real e teste.
    **2 quadros em voo** com fila de destruição adiada e tirar o
    `vkDeviceWaitIdle` de `drawFrame`, sondas, água e prévia.
 2. Recriar só a swapchain em `Suboptimal/OutOfDate`.
-3. **BC7 para Windows** (codificador; o transcoder já existe) e ETC2 como
-   reserva no Android.
+3. ETC2 como reserva no Android. (O BC7 para Windows foi feito em seguida:
+   `docs/planos/BC7-DESKTOP-2026-12-10.md`.)
 4. Mutex de fila se houver inicialização assíncrona.
 5. Unificar o cozinheiro Python e o importador C++; `.aic` comprimido; carimbo
    também na decodificação de texturas (`editor_session.cpp`, leitura das
