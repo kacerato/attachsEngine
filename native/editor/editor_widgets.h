@@ -471,8 +471,10 @@ enum class EditorWidget : u32 {
   // Perfil de ambiente do projeto em Propriedades: voltar, usos, abas por grupo
   // do esquema e uma linha por propriedade do perfil.
   ProfileInspectorClose=0xCC000300u, ProfileInspectorUses, ProfileGroupBase=0xCC000400u, ProfileRowBase=0xCC000500u,
-  // Abre o recurso do Inspector de recurso numa janela focada.
-  AssetInspectorFocus=0xCC000600u,
+  // Abre o recurso do Inspector de recurso numa janela focada; a barra do
+  // recurso da porta única: anterior na trilha, revelar em Arquivos e item na
+  // Biblioteca.
+  AssetInspectorFocus=0xCC000600u, AssetRouteBack, AssetRouteReveal, AssetRouteLibrary,
   // G2, aba Cor do Ambiente: + (componente<<3) + perfil pronto; o ajuste fino
   // (e o cartão Personalizado) abre e fecha com + componente.
   EnvironmentLookBase=0xCC000700u, EnvironmentGradingFineBase=0xCC000800u,

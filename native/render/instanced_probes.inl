@@ -188,7 +188,7 @@ bool InstancedRenderer::createProbeResources() {
   pipeline.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
   pipeline.stage.module = module;
   pipeline.stage.pName = "main";
-  const bool created = vkCreateComputePipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &probeFilterPipeline_) == VK_SUCCESS;
+  const bool created = vkCreateComputePipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &probeFilterPipeline_) == VK_SUCCESS;
   vkDestroyShaderModule(device_, module, nullptr);
   if (!created) return false;
   VkDescriptorPoolSize sizes[2]{{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, renderer::ReflectionProbeAtlasMips},
@@ -409,7 +409,11 @@ bool InstancedRenderer::writeProbeFaceSets() {
   // não vê a própria sonda) e a profundidade de entrada da água.
   for (u32 face = 0; face < 6; ++face) {
     std::vector<VkCopyDescriptorSet> copies;
-    for (u32 binding = 1; binding <= 18; ++binding) {
+    // 19..23 e 27 (sombra dinâmica e nuvens volumétricas) também: o céu da
+    // face lê cloudVolumeImage, e um binding nunca escrito é leitura indefinida
+    // (validação Khronos, VUID-vkCmdDraw-None-08114, 2026-12-10).
+    for (u32 binding = 1; binding <= 27; ++binding) {
+      if (binding == 24) continue; // escrito abaixo (sondas desligadas na captura)
       if ((binding == 5 || binding == 6 || binding == 15) && !waterSubpassActive_) continue;
       if (binding >= 7 && binding <= 14 && !spectralWaterCount_) continue;
       if (binding == 5) continue;
@@ -421,15 +425,7 @@ bool InstancedRenderer::writeProbeFaceSets() {
       copy.descriptorCount = 1;
       copies.push_back(copy);
     }
-    VkCopyDescriptorSet atlas{};
-    atlas.sType = VK_STRUCTURE_TYPE_COPY_DESCRIPTOR_SET;
-    atlas.srcSet = environmentSet_;
-    atlas.dstSet = probeFaceSets_[face];
-    atlas.srcBinding = atlas.dstBinding = 25;
-    atlas.descriptorCount = 1;
-    copies.push_back(atlas);
-    atlas.srcBinding = atlas.dstBinding = 26; // G3c: a captura vê os lightmaps
-    copies.push_back(atlas);
+    // 25 (atlas de reflexo) e 26 (lightmaps) já entram no laço acima.
     VkDescriptorBufferInfo uniform{probeFaceUniforms_[face].handle(), 0, sizeof(DirtRoadFrameUniform)};
     VkDescriptorBufferInfo disabled{probeDisabledBlock_.handle(), 0, probeDisabledBlock_.sizeBytes()};
     VkDescriptorImageInfo depth{VK_NULL_HANDLE, probeCaptureDepth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};

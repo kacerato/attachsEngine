@@ -1031,6 +1031,12 @@ private:
   // Referência não proprietária para capabilities e diagnóstico. O device
   // deve sobreviver ao renderer; a referência é limpa em shutdown().
   rhi::VulkanDevice *rhiDevice_ = nullptr;
+  // Cache persistente do dispositivo (rhi/pipeline_cache.h): toda pipeline do
+  // renderer passa por ele, para que a recriação (rotação, troca de cena)
+  // e a próxima abertura do app reaproveitem os binários já compilados.
+  VkPipelineCache pipelineCacheHandle() const {
+    return rhiDevice_ != nullptr ? rhiDevice_->pipelineCache().driverHandle() : VK_NULL_HANDLE;
+  }
   rhi::VulkanMemoryAllocator *memoryAllocator_ = nullptr;
   rhi::VulkanSwapchain *swapchain_ = nullptr;
   u32 graphicsQueueFamily_ = 0;

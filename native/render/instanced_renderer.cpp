@@ -857,7 +857,7 @@ bool InstancedRenderer::createPipeline() {
       sceneBlend[mask].colorBlendOp = sceneBlend[mask].alphaBlendOp = VK_BLEND_OP_MAX;
       sceneBlend[mask].colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
     }
-    return vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, scenePipelineInfo, nullptr, out);
+    return vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, scenePipelineInfo, nullptr, out);
   };
 
   const VkDescriptorSetLayout setLayouts[2] = {textureSetLayout_, environmentSetLayout_};
@@ -1611,7 +1611,7 @@ bool InstancedRenderer::createSkyPipeline() {
     pipeline.pDepthStencilState = &depth; pipeline.pColorBlendState = &blend;
     pipeline.pDynamicState = &dynamic; pipeline.layout = skyPipelineLayout_;
     pipeline.renderPass = renderPass_; pipeline.subpass = 0;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &skyPipeline_) == VK_SUCCESS;
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &skyPipeline_) == VK_SUCCESS;
   }
   // Mesmo layout e vértice do céu; sem ele as nuvens caem na camada 2D.
   if (ok && !createVolumetricCloudPipeline())
@@ -1698,7 +1698,7 @@ bool InstancedRenderer::createEditorGridPipeline() {
     pipeline.pDepthStencilState = &depth; pipeline.pColorBlendState = &blend;
     pipeline.pDynamicState = &dynamic; pipeline.layout = editorGridPipelineLayout_;
     pipeline.renderPass = renderPass_; pipeline.subpass = 0;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &editorGridPipeline_) == VK_SUCCESS;
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &editorGridPipeline_) == VK_SUCCESS;
   }
   vkDestroyShaderModule(device_, vert, nullptr);
   vkDestroyShaderModule(device_, frag, nullptr);
@@ -1771,7 +1771,7 @@ bool InstancedRenderer::createRuntimeHudPipeline() {
     pipeline.pDepthStencilState = &depth; pipeline.pColorBlendState = &blend;
     pipeline.pDynamicState = &dynamic; pipeline.layout = runtimeHudPipelineLayout_;
     pipeline.renderPass = uiRenderPass_; pipeline.subpass = 0;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr,
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr,
                                    &runtimeHudPipeline_) == VK_SUCCESS;
   }
   vkDestroyShaderModule(device_, vert, nullptr);
@@ -2767,7 +2767,7 @@ bool InstancedRenderer::createPostResources() {
     pipeline.pMultisampleState = &multisample; pipeline.pDepthStencilState = &depth;
     pipeline.pColorBlendState = &colorBlend; pipeline.pDynamicState = &dynamic;
     pipeline.layout = postPipelineLayout_; pipeline.renderPass = postRenderPass_;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr,
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr,
                                    &postPipeline_) == VK_SUCCESS;
   }
   vkDestroyShaderModule(device_, vert, nullptr);
@@ -3287,7 +3287,8 @@ bool InstancedRenderer::createShadowResources() {
     const u32 automatic = resolution >= 4096u ? 2048u : std::min(resolution, 1024u);
     shadowDynamicResolution_ = std::clamp(shadowDynamicRequested_ ? shadowDynamicRequested_ : automatic, 256u, resolution);
     dynamic.width = dynamic.height = shadowDynamicResolution_ * grid;
-    dynamic.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    dynamic.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT; // limpo no nascimento
     if (!memoryAllocator_->createImage(dynamic, &shadowDynamicAtlas_) ||
         !createShadowDepthPass(device_, shadowDepthFormat_, false, VK_IMAGE_LAYOUT_UNDEFINED,
                                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, shadowDynamicAtlas_.view(), dynamic.width,
@@ -3297,6 +3298,15 @@ bool InstancedRenderer::createShadowResources() {
     }
     shadowDynamicValid_ = false;
   }
+  // Nascimento definido (validação Khronos, 2026-12-10): o shader de luz lê
+  // o atlas também nos quadros em que nenhuma cascata é desenhada. Profundidade
+  // 1 = "nada ocluído", que é o que o caminho sem sombra já supunha.
+  if (!uploadContext_.initializeImage(shadowAtlas_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                      VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT) ||
+      (shadowDynamicAtlas_.isReady() &&
+       !uploadContext_.initializeImage(shadowDynamicAtlas_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                       VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT)))
+    return false;
   invalidateStaticShadowCache();
 
   // Atlas das luzes locais (G6-B). O lado acompanha a resolução das cascatas:
@@ -3398,10 +3408,10 @@ bool InstancedRenderer::createShadowResources() {
     pipeline.pMultisampleState=&multisample; pipeline.pDepthStencilState=&depth;
     pipeline.pColorBlendState=&blend; pipeline.pDynamicState=&dynamic;
     pipeline.layout=shadowPipelineLayout_; pipeline.renderPass=shadowRenderPass_;
-    ok = vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                    &shadowOpaquePipeline_)==VK_SUCCESS;
     pipeline.stageCount = 2;
-    if (ok) ok = vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+    if (ok) ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                            &shadowMaskedPipeline_)==VK_SUCCESS;
     // PK-8: "Projetar sombras: Ligado" num material de face única descarta a
     // face de trás no mapa, como o ShadowCaster da Unity com o Cull do
@@ -3409,10 +3419,10 @@ bool InstancedRenderer::createShadowResources() {
     // anti-horária aqui (na câmera, com o Y do clip invertido, é horária).
     raster.cullMode = VK_CULL_MODE_BACK_BIT;
     pipeline.stageCount = 1;
-    if (ok) ok = vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+    if (ok) ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                            &shadowOpaqueCullPipeline_)==VK_SUCCESS;
     pipeline.stageCount = 2;
-    if (ok) ok = vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+    if (ok) ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                            &shadowMaskedCullPipeline_)==VK_SUCCESS;
   }
   vkDestroyShaderModule(device_, vert, nullptr);
@@ -4080,7 +4090,7 @@ bool InstancedRenderer::createHzbPipeline(const u32 *vertSpirv, u32 vertSpirvSiz
     pipeline.layout = outLayout;
     pipeline.renderPass = hzbRenderPass_;
     pipeline.subpass = 0;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &outPipeline) == VK_SUCCESS;
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &outPipeline) == VK_SUCCESS;
   }
   vkDestroyShaderModule(device_, vert, nullptr);
   vkDestroyShaderModule(device_, frag, nullptr);
@@ -5311,6 +5321,7 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
   if (instanceCount == 0 || (!dotNetHost.isReady() && !dirtRoadPreview && !emptyScene)) return false;
   if (emptyScene && (dirtRoadPreview || scenePreview)) return false;
   emptyScene_ = emptyScene;
+  const auto initializeStart = std::chrono::steady_clock::now();
 
   device_ = device.handle();
   physicalDevice_ = device.physicalDevice();
@@ -5448,13 +5459,19 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
     }
     platform::logPrint(platform::LogLevel::Info, LogTag, "[Textures] anisotropia de material=%.1f",
                         static_cast<double>(dirtRoadResources_.samplerAnisotropy()));
-    if (emptyScene_) {
-      if(!dirtRoadResources_.initializePrimitives(device,uploadContext_)) return false;
-    } else if (!dirtRoadResources_.initialize(device, uploadContext_, materialAssets,
-                                       forceTextureFallback,
-                                       waterDisplacementCapacity_,
-                                       cancel, mapAssetRoot,
-                                       waterGridSegments, waterAuthoringEnabled_)) return false;
+    // Todas as malhas e texturas do mapa sobem num lote: uma submissão e uma
+    // espera, em vez de uma por recurso (ver VulkanUploadContext::beginBatch).
+    uploadContext_.beginBatch();
+    const bool resourcesReady = emptyScene_
+        ? dirtRoadResources_.initializePrimitives(device, uploadContext_)
+        : dirtRoadResources_.initialize(device, uploadContext_, materialAssets, forceTextureFallback,
+                                        waterDisplacementCapacity_, cancel, mapAssetRoot, waterGridSegments,
+                                        waterAuthoringEnabled_);
+    if (!resourcesReady) {
+      uploadContext_.abortBatch();
+      return false;
+    }
+    if (!uploadContext_.endBatch()) return false;
     if (!rebuildDrawOrders()) return false;
   }
   if (!createInstanceBuffer()) {
@@ -5591,6 +5608,15 @@ bool InstancedRenderer::initialize(rhi::VulkanDevice &device, rhi::VulkanSwapcha
                         static_cast<unsigned long long>(snapshot.entries[i].usedBytes),
                         static_cast<unsigned long long>(snapshot.entries[i].peakBytes));
   }
+  // Todas as pipelines do renderer existem agora: persistir o cache aqui, e
+  // não só no shutdown — o Android pode encerrar o processo sem shutdown.
+  const auto cacheStart = std::chrono::steady_clock::now();
+  const bool cacheSaved = device.savePipelineCache();
+  platform::logPrint(platform::LogLevel::Info, LogTag,
+                      "[PipelineCache] semente=%u bytes; gravação=%s em %.1f ms; renderer pronto em %.0f ms.",
+                      device.pipelineCacheLoadedBytes(), cacheSaved ? "ok" : "sem caminho",
+                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cacheStart).count(),
+                      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - initializeStart).count());
   return true;
 }
 
@@ -6076,8 +6102,11 @@ bool InstancedRenderer::rebuildAuthoringGeometry(std::span<const u8> vertices, s
   textureLevelReader_.clear();
   dirtRoadResources_.setTextureStreamingInitialMip(renderingPolicy_.textures.streaming
       ? renderingPolicy_.textures.residencyMipBias+renderingPolicy_.textures.streamingMaxLevelReduction : 0u);
-  if(!dirtRoadResources_.rebuildAuthoringLibrary(*rhiDevice_,uploadContext_,vertices,indices,draws,materials,textures,
-                                                 deformation.meshLods)) {
+  // Um lote para a biblioteca inteira: malhas e texturas novas numa submissão.
+  uploadContext_.beginBatch();
+  const bool libraryRebuilt=dirtRoadResources_.rebuildAuthoringLibrary(*rhiDevice_,uploadContext_,vertices,indices,draws,
+                                                                       materials,textures,deformation.meshLods);
+  if(libraryRebuilt?!uploadContext_.endBatch():(uploadContext_.abortBatch(),true)) {
     registerAuthoringTextures();
     platform::logPrint(platform::LogLevel::Error,LogTag,
         "[Import] biblioteca recusada: vertices=%zu indices=%zu desenhos=%zu materiais=%zu",

@@ -17,7 +17,8 @@ bool InstancedRenderer::createVolumetricCloudResources() {
   rhi::ImageDesc target{};
   target.width = width; target.height = height;
   target.format = VK_FORMAT_R16G16B16A16_SFLOAT;
-  target.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+  target.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_DST_BIT; // limpo no nascimento
   target.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
   target.memoryClass = rhi::MemoryClass::RenderTarget;
   if (!memoryAllocator_->createImage(target, &cloudVolumeTarget_)) return false;
@@ -28,6 +29,12 @@ bool InstancedRenderer::createVolumetricCloudResources() {
   history.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   history.memoryClass = rhi::MemoryClass::Texture;
   if (!memoryAllocator_->createImage(history, &cloudVolumeHistory_)) return false;
+  // Nascimento definido: a composição lê estes alvos também no quadro em que
+  // a passada de nuvens não roda (validação Khronos, 2026-12-10).
+  for (rhi::VulkanImage *image : {&cloudVolumeTarget_, &cloudResolveTarget_, &cloudVolumeHistory_})
+    if (!uploadContext_.initializeImage(*image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT))
+      return false;
 
   // Ruídos 3D de forma e erosão (renderer/cloud_noise.cpp), sobem no 1º quadro.
   std::vector<u8> shape, erosion;
@@ -168,7 +175,7 @@ bool InstancedRenderer::createVolumetricCloudPipeline() {
   pipeline.pDepthStencilState = &depth; pipeline.pColorBlendState = &blend;
   pipeline.pDynamicState = &dynamic; pipeline.layout = skyPipelineLayout_;
   pipeline.renderPass = cloudVolumeRenderPass_; pipeline.subpass = 0;
-  const bool ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, out) == VK_SUCCESS;
+  const bool ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, out) == VK_SUCCESS;
   vkDestroyShaderModule(device_, vert, nullptr);
   vkDestroyShaderModule(device_, frag, nullptr);
   return ok;

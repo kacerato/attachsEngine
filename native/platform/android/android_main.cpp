@@ -53,6 +53,7 @@
 
 #include "editor/editor_history.h"
 #include "editor/editor_session.h"
+#include "editor/project_source_reopen.h"
 #include "editor/editor_animation_authoring.h"
 #include "platform/android/android_editor_text_input.h"
 #include "platform/free_camera_controller.h"
@@ -998,86 +999,41 @@ bool startProjectReopen(AndroidShell &shell) {
       progress->current=source;progress->stage=what;
     };
     std::unordered_set<std::string> usedKeys;
-    for(const auto &[source,limits]:sources) {
-      if(cancel->load()) break;
-      const double started=ae::platform::android::lifecycleUptimeMs();
-      stage(source,"lendo");
-      std::vector<ae::u8> bytes;
-      if(FILE *file=std::fopen((root+"/"+source).c_str(),"rb")) {
-        char chunk[16384];ae::usize read=0;
-        while((read=std::fread(chunk,1,sizeof(chunk),file))>0)
-          bytes.insert(bytes.end(),reinterpret_cast<ae::u8 *>(chunk),reinterpret_cast<ae::u8 *>(chunk)+read);
-        std::fclose(file);
-      }
-      if(bytes.empty()) {
-        result.missing.push_back(source);
-        std::lock_guard<std::mutex> hold(progress->lock);++progress->done;
-        continue;
-      }
-      ae::editor::EditorSession::ReopenedSource reopened;
-      reopened.sourceName=source;
-      // Fonte em pasta (S0): o conteúdo é o principal + manifesto; as imagens
-      // são lidas da pasta só quando o derivado precisa ser refeito.
-      const bool folderSource=ae::resources::gltfIsFolderSource(bytes);
-      std::string manifest;
-      if(folderSource) {
-        std::vector<ae::u8> text;
-        Transaction::read(Transaction::fromUtf8(root+"/"+source+".deps"),text,8u<<20);
-        manifest.assign(text.begin(),text.end());
-      }
-      reopened.hash=folderSource?ae::resources::gltfFolderContentHash(bytes,manifest):ae::Sha256::hex(bytes);
-      const double hashedAt=ae::platform::android::lifecycleUptimeMs();
-      // R2: derivado regenerável por conteúdo + limites. Acerto pula o importador
-      // inteiro; arquivo ausente, velho ou corrompido cai no importador.
-      const auto key=ae::resources::importCacheKey(reopened.hash,limits);
-      usedKeys.insert(key);
-      const auto cachePath=Transaction::fromUtf8(root+"/"+ae::resources::importCacheRelativePath(key));
-      bool cached=false;
-      {
-        stage(source,"lendo derivado");
-        std::vector<ae::u8> derived;
-        ae::resources::ImportCachePartialTextures partial;
-        partial.path=root+"/"+ae::resources::importCacheRelativePath(key);
-        if(Transaction::read(cachePath,derived,ae::usize{1}<<30))
-          cached=ae::resources::readImportCache(derived,key,reopened.model,partialTextures?&partial:nullptr);
-      }
-      const double derivedAt=ae::platform::android::lifecycleUptimeMs();
-      double writeMs=0;
-      if(!cached) {
-        stage(source,"importando");
-        ae::resources::GltfImportProgress watch{};
-        watch.context=cancel.get();
-        watch.cancelled=[](void *context) {return static_cast<std::atomic<bool> *>(context)->load();};
-        std::vector<ae::u8> packed;
-        const auto folder=Transaction::fromUtf8(root+"/"+source).parent_path();
-        if(folderSource ? !ae::resources::importGltfFolder(bytes,folder,ae::resources::GltfFolderMaximumFileBytes,limits,watch,
-                                                            reopened.model,packed)
-                        : !ae::resources::importModelSource(bytes,limits,watch,reopened.model)) {
-          result.refused.emplace_back(source,reopened.model.diagnostic);
-          std::lock_guard<std::mutex> hold(progress->lock);++progress->done;
-          continue;
-        }
-        stage(source,"gravando derivado");
-        const double writeStarted=ae::platform::android::lifecycleUptimeMs();
-        std::vector<ae::u8> derived;std::vector<ae::u64> offsets;
-        std::error_code error;
-        std::filesystem::create_directories(cachePath.parent_path(),error);
-        if(error || !ae::resources::writeImportCache(reopened.model,key,derived,&offsets) || !Transaction::write(cachePath,derived))
-          __android_log_print(ANDROID_LOG_WARN,LogTag,"[Cache] derivado de %s não gravado; a próxima abertura importa de novo.",source.c_str());
-        // Bloco C: com o derivado no disco, a cadeia grande sai da RAM já nesta abertura.
-        else if(partialTextures)
-          ae::resources::makeTexturesPartial(reopened.model,offsets,root+"/"+ae::resources::importCacheRelativePath(key));
-        writeMs=ae::platform::android::lifecycleUptimeMs()-writeStarted;
-      } else {
-        ++result.cacheHits;
-      }
-      __android_log_print(ANDROID_LOG_INFO,LogTag,
-          "[Open] fonte preparada: %s bytes=%zu cache=%s leitura_fonte_hash_ms=%.0f leitura_derivado_ms=%.0f preparo_ms=%.0f gravacao_derivado_ms=%.0f",
-          source.c_str(),bytes.size(),cached?"acerto":"falta",hashedAt-started,derivedAt-hashedAt,
-          ae::platform::android::lifecycleUptimeMs()-started-writeMs,writeMs);
-      result.sources.push_back(std::move(reopened));
+    // Preparo portátil (editor/project_source_reopen.h): carimbo tamanho+data
+    // dispensa reler a fonte quando o derivado está íntegro; duas fontes em
+    // paralelo (acertos são quase só disco; o limite protege a RAM do importador).
+    ae::resources::SourceStampCache stamps;
+    const auto stampPath=Transaction::fromUtf8(root+"/"+std::string(ae::resources::SourceStampCache::RelativePath));
+    stamps.load(stampPath);
+    std::vector<ae::editor::ReopenSourceRequest> requests;
+    requests.reserve(sources.size());
+    for(const auto &[source,limits]:sources) requests.push_back({source,limits});
+    ae::editor::ReopenOptions options;
+    options.root=root;
+    options.partialTextures=partialTextures;
+    options.cancel=cancel.get();
+    options.stage=stage;
+    options.finished=[&progress](const ae::editor::ReopenSourceOutcome &) {
       std::lock_guard<std::mutex> hold(progress->lock);++progress->done;
+    };
+    auto outcomes=ae::editor::prepareReopenSources(requests,options,stamps,2);
+    for(auto &outcome:outcomes) {
+      const std::string &source=outcome.reopened.sourceName;
+      if(!outcome.cacheKey.empty()) usedKeys.insert(outcome.cacheKey);
+      if(outcome.status==ae::editor::ReopenSourceStatus::Missing) {result.missing.push_back(source);continue;}
+      if(outcome.status==ae::editor::ReopenSourceStatus::Refused) {result.refused.emplace_back(source,outcome.diagnostic);continue;}
+      if(outcome.status!=ae::editor::ReopenSourceStatus::Ready) continue;
+      if(outcome.cacheHit) ++result.cacheHits;
+      else if(!outcome.derivedWritten)
+        __android_log_print(ANDROID_LOG_WARN,LogTag,"[Cache] derivado de %s não gravado; a próxima abertura importa de novo.",source.c_str());
+      __android_log_print(ANDROID_LOG_INFO,LogTag,
+          "[Open] fonte preparada: %s bytes=%zu cache=%s fonte_lida=%s leitura_fonte_hash_ms=%.0f leitura_derivado_ms=%.0f preparo_ms=%.0f gravacao_derivado_ms=%.0f",
+          source.c_str(),outcome.sourceBytes,outcome.cacheHit?"acerto":"falta",outcome.sourceRead?"sim":"não (carimbo)",
+          outcome.readHashMs,outcome.derivedReadMs,outcome.importMs,outcome.derivedWriteMs);
+      result.sources.push_back(std::move(outcome.reopened));
     }
+    if(stamps.dirty() && !stamps.save(stampPath))
+      __android_log_print(ANDROID_LOG_WARN,LogTag,"[Open] carimbos de fonte não gravados; a próxima abertura relê as fontes.");
     const ae::resources::EnvironmentMapImportLimits environmentLimits{};
     for(const auto &entry:environments) {
       if(cancel->load()) break;

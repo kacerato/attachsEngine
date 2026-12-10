@@ -70,6 +70,13 @@ enum class EditorInspectorTab : u8 { Transform, Material, Properties };
 enum class EditorInspectorSurface : u8 { Inspection, Components };
 
 enum class EditorSearchProvider : u8 { All = 0, Scene, Project, Create };
+// Porta única dos recursos: de onde veio o pedido de abrir um recurso. O
+// roteador da sessão é o mesmo para todos; a origem só decide o que mais
+// acompanha a abertura (Busca revela no Projeto, Trilha não empilha de novo).
+enum class EditorAssetOrigin : u8 { Files, Search, Library, Picker, Window, Trail, Scene };
+// Pedido de importação levantado pela interface e consumido pelo shell, que
+// abre o seletor do sistema. Um pedido por vez: os botões são exclusivos.
+enum class EditorImportKind : u8 { None, Model, Folder, Environment, Texture, Wave, Library };
 
 struct EditorSearchResult {
   EditorSearchProvider provider = EditorSearchProvider::Scene;
@@ -174,7 +181,7 @@ struct EditorScreenState final {
   u32 libraryKindCounts[12]{};
   // Lista e diagnóstico da Biblioteca rolam pelo dedo (coluna, sem páginas).
   float libraryScroll=0,libraryDiagnosticScroll=0;
-  bool libraryImportRequested=false,searchingLibrary=false;
+  bool searchingLibrary=false;
   // Superfície inteira em pixels lógicos (dp), incluindo o que fica sob o
   // recorte da câmera. As áreas seguras entram por `safeArea`.
   ui::UiRect surface{};
@@ -920,8 +927,7 @@ struct EditorScreenState final {
   unsigned creationCategory=0,creationSelection=0,creationScroll=0;
   std::vector<u8> creationAvailable{1,1}; // Basic object and camera until resource availability is resolved.
   // O editor não conhece Android: ele levanta o pedido e o shell abre o seletor.
-  bool modelImportRequested=false,environmentImportRequested=false,textureImportRequested=false,folderImportRequested=false;
-  bool waveImportRequested=false;
+  EditorImportKind importRequest=EditorImportKind::None;
   bool importPanel=false,importBatch=false,importReady=false,importAccept=false,importCancel=false,importIntoScene=false,importError=false;
   bool importEnvironment=false,importTexture=false;
   resources::EnvironmentMapImportSettings environmentImportSettings{};
@@ -1050,6 +1056,16 @@ struct EditorScreenState final {
   // Material do projeto aberto em Propriedades (tocar num .material em
   // Arquivos). Válido: o Inspector mostra o recurso, e os campos de material
   // editam ele — todos os slots que o usam mudam juntos.
+  // Trilha do recurso aberto pela porta única (Godot 4.3 Inspector: histórico
+  // de objetos editados; Unity 6000.0: Ping no Project). A barra aparece no
+  // topo do Inspector cujo recurso é `guid`; os botões só existem quando há
+  // destino: anterior na trilha, item de pacote na Biblioteca.
+  struct AssetRoute {
+    resources::AssetGuid guid{},libraryItem{};
+    std::string path,previousName;
+    EditorAssetOrigin origin=EditorAssetOrigin::Files;
+    u32 depth=0;
+  } assetRoute;
   resources::AssetGuid materialInspector{};
   std::string materialInspectorPath;
   u32 materialInspectorRevision=0,materialInspectorSlots=0,materialInspectorUse=0;
@@ -1172,6 +1188,8 @@ struct EditorScreenState final {
   // R4: visualizador de textura em Propriedades.
   bool textureViewer=false;
   u32 textureViewerIndex=0,textureViewerLevel=0,textureViewerLevels=0;
+  // Textura do projeto aberta em Propriedades (a barra do recurso a reconhece).
+  resources::AssetGuid textureInspectorAsset{};
   u8 textureViewerChannel=0,textureViewerZoom=0,textureViewerBackground=0;
   ui::UiRect textureViewerImage{};
   std::string textureViewerTitle,textureViewerLevelLabel,textureViewerChannelLabel,textureViewerInfo;

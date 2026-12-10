@@ -179,8 +179,15 @@ bool EditorSession::commitModelImport(std::span<const u8> bytes,const resources:
      !readMetadata(root,LibraryIndexPath,resources::LibraryIndex::MaximumBytes,currentIndex)) {
     report.diagnostic="Metadados anteriores indisponíveis.";return false;
   }
+  // SHA-256 dos bytes da fonte uma vez só: o caminho FBX o pedia até quatro
+  // vezes (90 MB = quatro passadas completas na thread do editor).
+  std::string cachedBytesHash;
+  const auto bytesHash=[&]()->const std::string &{
+    if(cachedBytesHash.empty())cachedBytesHash=Sha256::hex(bytes);
+    return cachedBytesHash;
+  };
   const bool compound=resources::isFbxSource(bytes);
-  if(compound&&(!companions.empty()||(!contentHash.empty()&&contentHash!=Sha256::hex(bytes)))) {
+  if(compound&&(!companions.empty()||(!contentHash.empty()&&contentHash!=bytesHash()))) {
     report.diagnostic="FBX deste perfil requer uma fonte original única e seu hash de bytes; dependências em pasta ainda não integradas.";return false;
   }
   for(const auto &package:library_.packages())for(const auto &item:package.items)if(item.path==path)before.libraryItem=item;
@@ -188,19 +195,19 @@ bool EditorSession::commitModelImport(std::span<const u8> bytes,const resources:
     const auto old=std::find_if(importedSources_.begin(),importedSources_.end(),[&](const auto &entry){return entry.guid==source;});
     if(known&&old==importedSources_.end()) {report.diagnostic="Reabra o recurso antes de reimportar para preservar o histórico.";return false;}
     if(old!=importedSources_.end())before.source=std::make_shared<const ImportedSource>(*old);
-    before.encodedHash=known?known->contentHash:expectedHash.empty()?Sha256::hex(bytes):expectedHash;
+    before.encodedHash=known?known->contentHash:expectedHash.empty()?bytesHash():expectedHash;
     std::vector<u8> previous;
-    if((known||before.encodedHash!=Sha256::hex(bytes))&&!readModelSnapshot(root,before.encodedHash,importLimits_.maximumBytes,previous)) {
+    if((known||before.encodedHash!=bytesHash())&&!readModelSnapshot(root,before.encodedHash,importLimits_.maximumBytes,previous)) {
       std::filesystem::path absolute;
       if(!EditorImportTransaction::safePath(root,path,absolute)||!EditorImportTransaction::read(absolute,previous,importLimits_.maximumBytes)||Sha256::hex(previous)!=before.encodedHash||!modelSnapshot(root,before.encodedHash,previous)) {
         report.diagnostic="Versão anterior sem cópia autoral íntegra; restaure a fonte registrada antes de reimportar.";return false;
       }
     }
-    after.encodedHash=Sha256::hex(bytes);
+    after.encodedHash=bytesHash();
     if(!modelSnapshot(root,after.encodedHash,bytes)) {report.diagnostic="Não foi possível preservar a fonte autoral do modelo.";return false;}
   }
   auto candidateSources=importedSources_;auto next=assets_;StagedSource staged;
-  if(!stageSource(model,contentHash.empty()?Sha256::hex(bytes):std::string(contentHash),path,policy,candidateSources,next,report,staged,excludedNodes,&profile))return false;
+  if(!stageSource(model,contentHash.empty()?bytesHash():std::string(contentHash),path,policy,candidateSources,next,report,staged,excludedNodes,&profile))return false;
   if(!sourceDependencies.empty()) {
     const auto record=*next.find(source);
     if(!next.publishImport(source,record.contentHash,record.importerVersion,record.importerParameters,record.derived,{sourceDependencies.begin(),sourceDependencies.end()}))return false;

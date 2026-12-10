@@ -24,6 +24,7 @@
 #include "scene/time_of_day.h"
 #include "runtime/primitive_object.h"
 #include "editor/editor_session.h"
+#include "resources/unity_material_import.h"
 #include "editor/editor_screen_internal.h"
 #include "editor/editor_studio_tools.h"
 #include "editor/editor_studio_state.h"
@@ -422,9 +423,9 @@ bool EditorSession::setProjectDirectory(const char *path) {
   state_.files=&files_;state_.fileScroll=0;state_.fileScrollOffset=0;
   state_.console=&console_;
   closeImportPreview();state_.importAccept=false;state_.importCancel=false;
-  state_.modelImportRequested=false;state_.environmentImportRequested=false;state_.textureImportRequested=false;
-  state_.folderImportRequested=false;state_.waveImportRequested=false;
-  state_.libraryImportRequested=false;state_.searchingLibrary=false;state_.libraryQuery.clear();state_.libraryPackage={};state_.libraryScroll=0;
+  state_.importRequest=EditorImportKind::None;
+  state_.assetRoute={};assetTrail_.clear();
+  state_.searchingLibrary=false;state_.libraryQuery.clear();state_.libraryPackage={};state_.libraryScroll=0;
   reimportPath_.clear();environmentReimportPath_.clear();textureReimportPath_.clear();
   runtime::ObjectTags tags;std::string tagError;
   if(!path || !loadProjectTags(path,tags,tagError)) {state_.status=tagError;return false;}
@@ -2884,11 +2885,7 @@ bool EditorSession::openSearchResult(u32 index) {
     case EditorSearchProvider::Project: {
       if(result.key>=searchFiles_.size()) return false;
       const auto entry=searchFiles_[result.key];
-      if(!files_.exists(entry.relativePath)) {state_.status="Arquivo não existe mais";return false;}
-      state_.filesCollapsed=false;
-      revealProjectPath(entry.relativePath);
-      openProjectFile(entry);
-      return true;
+      return openAssetPath(entry.relativePath,EditorAssetOrigin::Search);
     }
     case EditorSearchProvider::Create: {
       const u32 recipe=static_cast<u32>(result.key);
@@ -2913,7 +2910,108 @@ void EditorSession::revealProjectPath(const std::string &relative) {
   }
 }
 
-void EditorSession::openProjectFile(const EditorFileEntry &entry) {
+void EditorSession::openProjectFile(const EditorFileEntry &entry,EditorAssetOrigin origin) {
+  dispatchProjectFile(entry);
+  if(!entry.directory) recordAssetRoute(entry.relativePath,origin);
+}
+
+bool EditorSession::openAssetPath(const std::string &relative,EditorAssetOrigin origin) {
+  if(relative.empty() || !files_.exists(relative)) {state_.status="Arquivo não existe mais";return false;}
+  // Quem não veio do painel Arquivos também revela o caminho nele: a árvore
+  // acompanha o recurso aberto, qualquer que seja a porta de entrada.
+  if(origin!=EditorAssetOrigin::Files) {state_.filesCollapsed=false;revealProjectPath(relative);}
+  for(const auto &entry:files_.tree())
+    if(entry.relativePath==relative) {openProjectFile(entry,origin);return true;}
+  EditorFileEntry entry;entry.relativePath=relative;entry.name=relative.substr(relative.rfind('/')+1);
+  openProjectFile(entry,origin);
+  return true;
+}
+
+bool EditorSession::openAsset(const resources::AssetGuid &guid,EditorAssetOrigin origin) {
+  const auto *record=guid.valid()?assets_.find(guid):nullptr;
+  if(!record) {state_.status="Recurso não registrado no projeto";return false;}
+  const auto path=record->path;
+  return openAssetPath(path,origin);
+}
+
+// A trilha guarda só recursos registrados (código, cena e pastas têm áreas
+// próprias): repetir o atual não empilha; voltar desempilha sem registrar.
+void EditorSession::recordAssetRoute(const std::string &relative,EditorAssetOrigin origin) {
+  const auto *record=assets_.findByPath(relative);
+  if(!record) return;
+  const auto guid=record->guid;
+  if(origin!=EditorAssetOrigin::Trail && (assetTrail_.empty() || !(assetTrail_.back()==guid))) {
+    std::erase(assetTrail_,guid);
+    assetTrail_.push_back(guid);
+    if(assetTrail_.size()>16) assetTrail_.erase(assetTrail_.begin());
+  }
+  auto &route=state_.assetRoute;
+  route={};route.guid=guid;route.path=relative;route.origin=origin;
+  route.depth=static_cast<u32>(assetTrail_.size());
+  if(assetTrail_.size()>1)
+    if(const auto *previous=assets_.find(assetTrail_[assetTrail_.size()-2]))
+      route.previousName=previous->path.substr(previous->path.rfind('/')+1);
+  for(const auto &package:library_.packages())
+    for(const auto &item:package.items)
+      if(item.nativeGuid==guid) {route.libraryItem=item.id;break;}
+}
+
+bool EditorSession::assetRouteBack() {
+  // Recursos apagados saem da trilha no caminho de volta.
+  while(assetTrail_.size()>1) {
+    assetTrail_.pop_back();
+    if(assets_.find(assetTrail_.back())) return openAsset(assetTrail_.back(),EditorAssetOrigin::Trail);
+  }
+  state_.status="Nenhum recurso anterior na trilha";
+  return false;
+}
+
+bool EditorSession::revealActiveAsset() {
+  const auto &route=state_.assetRoute;
+  if(route.path.empty() || !files_.exists(route.path)) {state_.status="Arquivo não existe mais";return false;}
+  state_.filesCollapsed=false;state_.selectedFile=route.path;state_.selectedFiles={route.path};
+  revealProjectPath(route.path);
+  if(state_.compactPanel!=EditorScreenState::CompactPanel::Viewport) state_.compactPanel=EditorScreenState::CompactPanel::Files;
+  state_.status="Em Arquivos: "+route.path;
+  return true;
+}
+
+void EditorSession::showLibraryItemDetails(const resources::LibraryItem &item) {
+  state_.libraryDetailItem=item.id;state_.libraryConflict=false;const auto resolution=library_.resolve(item.id,assets_);
+  state_.libraryDetailName=std::filesystem::path(item.path).filename().string();
+  const bool ready=resolution.output&&resolution.state==resources::LibraryResolutionState::Registered;
+  state_.libraryCanInstantiate=ready&&item.kind==resources::LibraryItemKind::Prefab;
+  state_.libraryCanAssignController=ready&&item.kind==resources::LibraryItemKind::Controller;
+  state_.libraryCanReimport=item.path.ends_with(".anim")||item.path.ends_with(".prefab")||item.path.ends_with(".controller");
+  state_.libraryDiagnostic=item.path+"\nOrigem: "+item.sourceIdentity+"\nSHA-256 original: "+item.sourceHash+"\n"+resolution.diagnostic;
+  for(const auto &loss:item.knownLosses)
+    state_.libraryDiagnostic+=(loss.starts_with(resources::UnityMaterialApproximationPrefix)?"\n":"\nConversão: ")+loss;
+  for(const auto dep:item.dependencies){const auto *source=library_.item(dep);state_.libraryDiagnostic+="\nDependência: "+(source?source->path:dep.text()+" (ausente)");}
+  state_.libraryDiagnosticScroll=0;
+}
+
+bool EditorSession::showActiveAssetInLibrary() {
+  const auto id=state_.assetRoute.libraryItem;
+  const auto *item=id.valid()?library_.item(id):nullptr;
+  if(!item) {state_.status="Recurso sem item de pacote na Biblioteca";return false;}
+  for(const auto &package:library_.packages())
+    if(std::any_of(package.items.begin(),package.items.end(),[&](const auto &candidate){return candidate.id==id;}))
+      {state_.libraryPackage=package.id;break;}
+  state_.libraryQuery.clear();state_.searchingLibrary=false;state_.libraryKind=0;state_.libraryScroll=0;
+  state_.workspace=EditorWorkspace::Library;
+  refreshLibraryRows();
+  // A linha do item rola para a vista; o detalhe abre ao lado.
+  for(usize row=0;row<state_.libraryRows.size();++row)
+    if(state_.libraryRows[row].id==id) {
+      // Mesma grade do painel: duas colunas a partir de 560 dp, cartão 72 + 8.
+      const usize columns=layout_.libraryScrollWindow.width>=560?2:1;
+      state_.libraryScroll=static_cast<float>(row/columns)*80.f;break;
+    }
+  showLibraryItemDetails(*item);
+  return true;
+}
+
+void EditorSession::dispatchProjectFile(const EditorFileEntry &entry) {
   // Escolher e a acao mais barata do toque, e vale para pasta e arquivo:
   // as acoes de recurso precisam de um alvo, e abrir um arquivo nem sempre
   // e possivel.
@@ -4306,7 +4404,7 @@ bool EditorSession::openSourceTextureInspector(u32 row) {
   if(row>=sourceTextures_.size()) collectSourceTextures();
   if(row>=sourceTextures_.size()) return false;
   textureInspectorFromManager_=state_.textureManager;
-  state_.textureManager=false;state_.textureInspector=true;state_.textureViewer=true;
+  state_.textureManager=false;state_.textureInspector=true;state_.textureViewer=true;state_.textureInspectorAsset={};
   state_.textureViewerSource=true;state_.textureViewerSourceIndex=row;
   state_.textureInspectorScroll=0;state_.textureUsersExpanded=false;
   state_.textureViewerLevel=0;state_.textureViewerChannel=0;state_.textureViewerZoom=0;
@@ -7328,6 +7426,7 @@ void EditorSession::openTextureInspector(u32 projectTextureIndex) {
   if(projectTextureIndex>=textures_.size()) return;
   textureInspectorFromManager_=state_.textureManager;
   state_.textureManager=false;state_.textureInspector=true;
+  state_.textureInspectorAsset=textures_[projectTextureIndex].guid;
   texturePanelSelection_=state_.selection;
   openTextureViewer(projectTextureIndex);
 }

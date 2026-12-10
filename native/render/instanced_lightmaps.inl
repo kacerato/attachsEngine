@@ -20,6 +20,7 @@ bool InstancedRenderer::createLightmapResources() {
   desc.width = desc.height = 1;
   desc.mipLevels = 1;
   desc.arrayLayers = 1;
+  desc.arrayView = true; // o binding 26 é sampler2DArray
   desc.format = VK_FORMAT_R8G8B8A8_UNORM;
   desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   desc.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -83,6 +84,7 @@ bool InstancedRenderer::prepareLightmaps() {
   desc.height = first ? first->height : 1;
   desc.mipLevels = 1;
   desc.arrayLayers = usable ? static_cast<u32>(data->pages.size()) : 1;
+  desc.arrayView = true; // uma página só continua sendo lida como sampler2DArray
   desc.format = first && first->format == renderer::LightmapPage::FormatHalf ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
   desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   desc.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;

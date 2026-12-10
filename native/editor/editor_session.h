@@ -995,11 +995,26 @@ public:
   bool importLibraryPackage(const PreparedLibraryPackage &prepared,std::string &diagnostic);
   bool loadLibraryIndex(std::string &diagnostic);
   bool prepareLibraryIndex(const resources::AssetRegistry &registry,std::string &encoded,std::string &diagnostic) const;
-  bool consumeLibraryImportRequest() {
-    const bool requested=std::exchange(state_.libraryImportRequested,false);
-    if(requested) {state_.importEnvironment=false;state_.importTexture=false;}
-    return requested;
+  // Pedido de importação único: os botões de Arquivos, da Biblioteca, do menu
+  // Importar e de Criar levantam o mesmo pedido; o shell consome um por vez.
+  // Os consumidores por tipo abaixo são a mesma fila vista por um tipo só.
+  void requestImport(EditorImportKind kind) {
+    if(kind==EditorImportKind::None) return;
+    state_.importRequest=kind;state_.codeFiles=false;state_.creationMenu=false;
   }
+  EditorImportKind pendingImportRequest() const noexcept {return state_.importRequest;}
+  EditorImportKind consumeImportRequest() {
+    const auto kind=std::exchange(state_.importRequest,EditorImportKind::None);
+    if(kind!=EditorImportKind::None && kind!=EditorImportKind::Wave) {
+      state_.importEnvironment=kind==EditorImportKind::Environment;state_.importTexture=kind==EditorImportKind::Texture;
+    }
+    return kind;
+  }
+  bool consumeImportRequest(EditorImportKind kind) {
+    if(kind==EditorImportKind::None || state_.importRequest!=kind) return false;
+    consumeImportRequest();return true;
+  }
+  bool consumeLibraryImportRequest() {return consumeImportRequest(EditorImportKind::Library);}
   // Pacotes incluídos no APK: o shell informa a lista e consome o pedido.
   void setBundledPackages(std::vector<EditorScreenState::BundledPackageRow> rows) {state_.bundledPackages=std::move(rows);}
   bool consumeBundledPackageRequest(u32 &index) {
@@ -1013,18 +1028,8 @@ public:
   // editor não abre o seletor: ele não conhece Android.
   // Link externo pedido pela interface (ajuda do componente), só https.
   std::string consumeExternalLink() {std::string link;link.swap(state_.externalLink);return link;}
-  bool consumeModelImportRequest() {
-    const bool requested=state_.modelImportRequested;
-    state_.modelImportRequested=false;
-    if(requested) {state_.importEnvironment=false;state_.importTexture=false;}
-    return requested;
-  }
-  bool consumeFolderImportRequest() {
-    const bool requested=state_.folderImportRequested;
-    state_.folderImportRequested=false;
-    if(requested) {state_.importEnvironment=false;state_.importTexture=false;}
-    return requested;
-  }
+  bool consumeModelImportRequest() {return consumeImportRequest(EditorImportKind::Model);}
+  bool consumeFolderImportRequest() {return consumeImportRequest(EditorImportKind::Folder);}
   // Etapa corrente de um trabalho longo (R1): só a barra de estado, sem entrada
   // no console a cada troca, e reafirmada enquanto o trabalho durar para que um
   // aviso de outra origem não esconda que o projeto ainda está abrindo.
@@ -1134,17 +1139,9 @@ public:
   // não conhece Vulkan nem sabe reconstruir nada.
   const renderer::ProjectRenderingSettings &renderingSettings() const noexcept { return renderingSettings_; }
   void setRenderingSettings(const renderer::ProjectRenderingSettings &settings);
-  bool consumeEnvironmentImportRequest() {
-    const bool requested=std::exchange(state_.environmentImportRequested,false);
-    if(requested) {state_.importEnvironment=true;state_.importTexture=false;}
-    return requested;
-  }
-  bool consumeWaveImportRequest() {return std::exchange(state_.waveImportRequested,false);}
-  bool consumeTextureImportRequest() {
-    const bool requested=std::exchange(state_.textureImportRequested,false);
-    if(requested) {state_.importEnvironment=false;state_.importTexture=true;}
-    return requested;
-  }
+  bool consumeEnvironmentImportRequest() {return consumeImportRequest(EditorImportKind::Environment);}
+  bool consumeWaveImportRequest() {return consumeImportRequest(EditorImportKind::Wave);}
+  bool consumeTextureImportRequest() {return consumeImportRequest(EditorImportKind::Texture);}
   const resources::TextureProfile &textureImportSettings() const noexcept {return state_.textureImportSettings;}
   void beginTextureImportPreparation(std::string_view path,const resources::TextureProfile &settings) {
     beginImportPreparation(path);state_.importTexture=true;state_.importEnvironment=false;
@@ -2219,11 +2216,28 @@ public:
   // Aplica um arranjo de painéis e o guarda como o atual do projeto.
   void applyLayout(const EditorLayout &layout);
   bool openSearchResult(u32 index);
-  // Abre um arquivo do projeto como o toque na linha do painel Arquivos.
-  void openProjectFile(const EditorFileEntry &entry);
+  // Porta única dos recursos. Arquivos, Busca global, Biblioteca, seletores
+  // e janelas focadas abrem um recurso por aqui: o tipo registrado escolhe a
+  // vista (material, HDRI, perfil, textura, clipe, código...) e a trilha
+  // guarda o caminho para Voltar. `openProjectFile` é a mesma porta vista
+  // pelo toque na linha de Arquivos.
+  bool openAsset(const resources::AssetGuid &guid,EditorAssetOrigin origin);
+  bool openAssetPath(const std::string &relative,EditorAssetOrigin origin);
+  void openProjectFile(const EditorFileEntry &entry,EditorAssetOrigin origin=EditorAssetOrigin::Files);
+  // Ações da barra do recurso: anterior na trilha, revelar em Arquivos e o
+  // item do pacote de origem na Biblioteca.
+  bool assetRouteBack();
+  bool revealActiveAsset();
+  bool showActiveAssetInLibrary();
+  const std::vector<resources::AssetGuid> &assetTrail() const noexcept {return assetTrail_;}
   // Expande as pastas até `relative` na árvore do painel Arquivos.
   void revealProjectPath(const std::string &relative);
+  // Detalhe de um item de pacote no painel da Biblioteca (o "i" da linha).
+  void showLibraryItemDetails(const resources::LibraryItem &item);
 private:
+  void dispatchProjectFile(const EditorFileEntry &entry);
+  void recordAssetRoute(const std::string &relative,EditorAssetOrigin origin);
+  std::vector<resources::AssetGuid> assetTrail_;
   bool handleComponentReorder(const ui::UiPointerEvent &event, const ui::UiPointerRouting &routing);
   EditorEntity fieldInitial_{};
   bool playRequested_ = false;

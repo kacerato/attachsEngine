@@ -1,8 +1,11 @@
 #include "platform/android/android_vulkan_surface.h"
 
 #include <android/log.h>
+#include <android/native_activity.h>
 #include <android/native_window.h>
 #include <vulkan/vulkan_android.h>
+
+#include <string>
 
 namespace ae::platform::android {
 
@@ -41,6 +44,10 @@ bool AndroidVulkanSurface::initialize(ANativeActivity *activity, ANativeWindow *
     return false;
   }
 
+  // Cache de pipeline persistente (rhi/pipeline_cache.h): a recriação do
+  // renderer em cada rotação e a próxima abertura reaproveitam os binários.
+  if (activity != nullptr && activity->internalDataPath != nullptr)
+    device_.setPipelineCachePath(std::string(activity->internalDataPath) + "/pipeline.cache");
   if (!device_.initializeDevice(surface_, allowBindless)) {
     __android_log_print(ANDROID_LOG_ERROR, LogTag,
                         "Nenhuma GPU possui fila gráfica capaz de apresentar nesta surface.");

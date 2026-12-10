@@ -146,7 +146,7 @@ bool InstancedRenderer::createTemporalUpscalerResources() {
     pipeline.pInputAssemblyState=&assembly;pipeline.pViewportState=&viewport;pipeline.pRasterizationState=&raster;
     pipeline.pMultisampleState=&multisample;pipeline.pDepthStencilState=&depth;pipeline.pColorBlendState=&colorBlend;
     pipeline.pDynamicState=&dynamic;pipeline.layout=postPipelineLayout_;pipeline.renderPass=compositeRenderPass_;
-    pipelineReady=vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,&compositePipeline_)==VK_SUCCESS;
+    pipelineReady=vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,&compositePipeline_)==VK_SUCCESS;
   }
   if(vert) vkDestroyShaderModule(device_,vert,nullptr);
   if(frag) vkDestroyShaderModule(device_,frag,nullptr);
@@ -220,7 +220,7 @@ bool InstancedRenderer::createTemporalUpscalerResources() {
     compute.stage={VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,nullptr,0,VK_SHADER_STAGE_COMPUTE_BIT,
                    exposureModule,"main",nullptr};
     compute.layout=exposureExportLayout_;
-    exposureReady=vkCreateComputePipelines(device_,VK_NULL_HANDLE,1,&compute,nullptr,&exposureExportPipeline_)==VK_SUCCESS;
+    exposureReady=vkCreateComputePipelines(device_, pipelineCacheHandle(),1,&compute,nullptr,&exposureExportPipeline_)==VK_SUCCESS;
     vkDestroyShaderModule(device_,exposureModule,nullptr);
   }
   if(!exposureReady) return refuse(renderer::TemporalUpscalerAvailability::ContextCreationFailed,"pipeline da exposição");

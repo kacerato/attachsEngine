@@ -2739,6 +2739,62 @@ void buildMaterialShadingInspector(ScreenBuilder &builder,UiRect content) {
 // toque) e, embaixo, o Inspector por shader do PK-9. Toda edição muda todos
 // os slots que usam o material, pelo histórico.
 void buildTexturePicker(ScreenBuilder &builder,UiRect content);
+// Barra do recurso da porta única (Godot 4.3 Inspector: histórico de objetos
+// editados; Unity 6000.0 EditorGUIUtility.PingObject): de onde o recurso veio
+// e para onde ele leva. Só aparece no Inspector do recurso que a sessão
+// abriu pelo roteador, e cada botão só existe quando há destino real.
+void buildAssetRouteBar(ScreenBuilder &builder,UiRect &content,const resources::AssetGuid &guid) {
+  const auto &state=builder.state;const auto &route=state.assetRoute;
+  if(builder.focusedWindow || !guid.valid() || !(route.guid==guid) || route.path.empty()) return;
+  const auto &theme=builder.theme;auto &list=builder.list;auto &router=builder.router;
+  auto bar=takeTop(content,34);takeTop(content,4);
+  list.addRect(bar,theme.color.raised,theme.radius.control);
+  auto inner=deflate(bar,UiInsets{4,3,4,3});
+  const auto chip=[&](UiRect area,UiIcon icon,const std::string &text,u32 widget) {
+    list.addRect(area,theme.color.silhouette,theme.radius.control);
+    auto body=deflate(area,UiInsets{6,0,6,0});
+    list.addImage(centred(takeLeft(body,16),14,14),static_cast<UiImageId>(icon),theme.color.accent);takeLeft(body,4);
+    list.pushClip(body);builder.label(body,text,theme.color.text,theme.type.caption);list.popClip();
+    router.addRegion(area,widget);
+  };
+  const bool back=route.depth>1 && !route.previousName.empty();
+  const bool library=route.libraryItem.valid();
+  // Em painel estreito os botões da direita ficam só com o ícone.
+  const bool roomy=inner.width>=360;
+  const float sideWidth=roomy?88.f:30.f;
+  if(library) {
+    auto area=takeRight(inner,sideWidth);takeRight(inner,4);
+    chip(area,UiIcon::AssetsLibrary,roomy?"Biblioteca":"",widgetId(EditorWidget::AssetRouteLibrary));
+  }
+  {
+    auto area=takeRight(inner,sideWidth);takeRight(inner,4);
+    chip(area,UiIcon::AssetsFolderOpen,roomy?"Arquivos":"",widgetId(EditorWidget::AssetRouteReveal));
+  }
+  if(back) {
+    // Nome sem extensão: o tipo já aparece no ícone do Inspector de destino.
+    auto previous=route.previousName;
+    if(const auto dot=previous.rfind('.');dot!=std::string::npos && dot>0) previous.resize(dot);
+    // Painel de telefone: Voltar ocupa a linha; a pasta fica a um toque em Arquivos.
+    const bool narrow=inner.width<230;
+    auto area=narrow?inner:takeLeft(inner,std::min(inner.width*.5f,180.f));
+    if(narrow) inner.width=0; else takeLeft(inner,8);
+    list.addRect(area,theme.color.silhouette,theme.radius.control);
+    auto body=deflate(area,UiInsets{4,0,8,0});
+    builder.label(takeLeft(body,14),"<",theme.color.accent,theme.type.body,UiAlign::Center);
+    const float half=body.height*.5f;
+    builder.label({body.x,body.y+2,body.width,half-2},"Voltar",theme.color.textMuted,theme.type.caption);
+    builder.label({body.x,body.y+half,body.width,half},fitMiddle(list,previous,body.width,theme.type.caption),theme.color.text,theme.type.caption);
+    router.addRegion(area,widgetId(EditorWidget::AssetRouteBack));
+  }
+  // Pasta do recurso no projeto (o nome já é o título do Inspector).
+  if(inner.width<=0) return;
+  const auto slash=route.path.rfind('/');
+  const std::string folder=slash==std::string::npos?std::string("Projeto"):"Projeto › "+route.path.substr(0,slash);
+  const float half=inner.height*.5f;
+  builder.label({inner.x,inner.y+2,inner.width,half-2},"Pasta",theme.color.textMuted,theme.type.caption);
+  builder.label({inner.x,inner.y+half,inner.width,half},fitMiddle(list,folder,inner.width,theme.type.caption),theme.color.text,theme.type.caption);
+}
+
 void buildMaterialAssetInspector(ScreenBuilder &builder,const UiRect &panel) {
   const auto &state=builder.state;const auto &theme=builder.theme;auto &list=builder.list;auto &router=builder.router;
   list.addRect(panel,theme.color.surface);
@@ -2760,6 +2816,7 @@ void buildMaterialAssetInspector(ScreenBuilder &builder,const UiRect &panel) {
   else
     builder.label({header.x,header.y+half,header.width,half},
                   ("Material do projeto · rev. "+std::to_string(state.materialInspectorRevision)).c_str(),theme.color.textDim,theme.type.caption);
+  if(!several) buildAssetRouteBar(builder,content,state.materialInspector);
   // Cartão de usos.
   auto uses=takeTop(content,44);takeTop(content,4);
   list.addRect(uses,theme.color.raised,theme.radius.control);
@@ -2773,10 +2830,14 @@ void buildMaterialAssetInspector(ScreenBuilder &builder,const UiRect &panel) {
   }
   const std::string usage=(several?std::string("Ativo · "):std::string())+(objects?std::to_string(state.materialInspectorSlots)+(state.materialInspectorSlots==1?" slot":" slots")+" em "+
       std::to_string(objects)+(objects==1?" objeto":" objetos"):std::string("Sem usos nesta cena"));
-  builder.label({inner.x,inner.y,inner.width,inner.height*.5f},usage.c_str(),objects?theme.color.text:theme.color.textDim,theme.type.caption);
-  list.pushClip(inner);
-  builder.label({inner.x,inner.y+inner.height*.5f,inner.width,inner.height*.5f},state.materialInspectorPath.c_str(),theme.color.textMuted,theme.type.caption);
-  list.popClip();
+  // Com a barra do recurso, a pasta já está acima: o cartão fica só com os usos.
+  const bool routed=!several && !builder.focusedWindow && state.assetRoute.guid==state.materialInspector && !state.assetRoute.path.empty();
+  builder.label(routed?inner:UiRect{inner.x,inner.y,inner.width,inner.height*.5f},usage.c_str(),objects?theme.color.text:theme.color.textDim,theme.type.caption);
+  if(!routed) {
+    list.pushClip(inner);
+    builder.label({inner.x,inner.y+inner.height*.5f,inner.width,inner.height*.5f},state.materialInspectorPath.c_str(),theme.color.textMuted,theme.type.caption);
+    list.popClip();
+  }
   if(state.texturePicker) {buildTexturePicker(builder,content);return;}
   if(!several && state.workspace!=EditorWorkspace::Play) {
     auto actions=takeTop(content,48);
@@ -2823,6 +2884,7 @@ void buildEnvironmentAssetInspector(ScreenBuilder &builder,const UiRect &panel) 
   const float half=header.height*.5f;
   builder.label({header.x,header.y,header.width,half},many?state.multiAsset.title:name,theme.color.text,theme.type.cardName);
   builder.label({header.x,header.y+half,header.width,half},many?"Ativo: "+name:std::string("Mapa HDRI · céu, luz difusa e reflexos"),theme.color.textDim,theme.type.caption);
+  if(!many) buildAssetRouteBar(builder,content,state.environmentInspector);
   // Prévia 2:1 com exposição.
   auto preview=takeTop(content,std::min(content.width*.5f,96.f));takeTop(content,4);
   list.addRect(preview,theme.color.voidBlack,theme.radius.control);
@@ -2931,6 +2993,7 @@ void buildPhysicsMaterialInspector(ScreenBuilder &builder,UiRect panel) {
   const std::string sub="Material físico · rev. "+std::to_string(material.revision)+" · "+std::to_string(state.physicsMaterialUsers)+
       (state.physicsMaterialUsers==1?" usuário":" usuários");
   builder.label({header.x,header.y+half,header.width,half},sub.c_str(),theme.color.textDim,theme.type.caption);
+  buildAssetRouteBar(builder,content,state.physicsMaterialInspector);
   takeTop(content,6);
   const auto optionName=[](std::span<const scene::ComponentEnumOption> options,u32 value){
     for(const auto &option:options) if(option.value==value) return option.name;
@@ -2997,6 +3060,7 @@ void buildProfileAssetInspector(ScreenBuilder &builder,const UiRect &panel) {
   const std::string sub=std::string(state.profileSkybox?"Material do céu":"Perfil de Volume")+" · rev. "+
       std::to_string(state.profileInspectorRevision)+" · "+std::to_string(objects)+(objects==1?" volume":" volumes");
   builder.label({header.x,header.y+half,header.width,half},many?"Ativo: "+state.profileInspectorName:sub,theme.color.textDim,theme.type.caption);
+  if(!many) buildAssetRouteBar(builder,content,state.profileInspector);
   if(objects) {
     auto line=takeTop(content,34);takeTop(content,6);
     const auto ping=takeRight(line,96);
@@ -9960,6 +10024,7 @@ void buildImportDock(ScreenBuilder &builder,UiRect content) {
 // R4: textura escolhida em Arquivos, em Propriedades: o visualizador (imagem,
 // canal, mip, zoom, fundo, perfil e residência) e quem usa a textura.
 void buildTextureInspector(ScreenBuilder &builder,UiRect content) {
+  buildAssetRouteBar(builder,content,builder.state.textureInspectorAsset);
   buildTextureViewer(builder,content);
 }
 

@@ -358,8 +358,7 @@ bool EditorSession::openLibraryItem(resources::AssetGuid id,std::string &diagnos
     state_.libraryDiagnosticScroll=0;return true;
   }
   if(resolution.state==resources::LibraryResolutionState::Registered&&resolution.output) {
-    EditorFileEntry entry;entry.relativePath=resolution.output->path;entry.name=std::filesystem::path(entry.relativePath).filename().string();
-    state_.workspace=EditorWorkspace::Scene;openProjectFile(entry);diagnostic=resolution.diagnostic;return true;
+    state_.workspace=EditorWorkspace::Scene;openAsset(resolution.output->guid,EditorAssetOrigin::Library);diagnostic=resolution.diagnostic;return true;
   }
   if(item->kind==resources::LibraryItemKind::Material&&item->path.ends_with(".mat")&&item->conversion!=resources::LibraryConversionState::Unsupported) {
     const auto path=item->path;const auto guid=importUnityMaterial(path,diagnostic);if(!guid.valid())return false;

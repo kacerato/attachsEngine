@@ -28,6 +28,9 @@
 
 #include <vulkan/vulkan.h>
 
+#include <span>
+#include <vector>
+
 namespace ae::rhi {
 
 // Estende RenderPassDesc (descriptor_cache.h) só o suficiente para produzir
@@ -84,6 +87,25 @@ struct GraphicsPipelineCacheDesc {
 // no VulkanDevice, não em cada renderer. Não testável sem VkDevice real
 // (mesma nota de device.h/device.cpp); a lógica de identidade de chave
 // (DescriptorCache<Desc,Handle>) já é testada headless separadamente.
+// Arquivo de cache de pipeline persistido entre execuções. O driver guarda os
+// binários compilados dos shaders; recarregá-los evita recompilar todas as
+// pipelines na abertura e em cada recriação do renderer (rotação no Android).
+//
+// Envelope próprio por cima do blob do driver: alguns drivers travam ao
+// receber dados corrompidos ou de outra GPU, então só entregamos o blob quando
+// o envelope (assinatura, versão, tamanho, hash) e o cabeçalho do driver
+// (fornecedor, dispositivo, UUID do cache) casam com o aparelho atual.
+struct PipelineCacheIdentity {
+  u32 vendorId = 0;
+  u32 deviceId = 0;
+  u32 driverVersion = 0;
+  u8 cacheUuid[VK_UUID_SIZE]{};
+};
+// Envolve o blob do driver para gravação em disco.
+std::vector<u8> wrapPipelineCacheBlob(const PipelineCacheIdentity &identity, std::span<const u8> driverBlob);
+// Devolve o blob do driver contido em `file` se tudo casar; vazio se não.
+std::span<const u8> unwrapPipelineCacheBlob(const PipelineCacheIdentity &identity, std::span<const u8> file);
+
 class PipelineCache final {
 public:
   PipelineCache() = default;
@@ -93,6 +115,11 @@ public:
   PipelineCache &operator=(const PipelineCache &) = delete;
 
   void initialize(VkDevice device);
+  // Cria o cache semeado com `driverBlob` (já validado por
+  // unwrapPipelineCacheBlob). Se o driver recusar a semente, cria vazio.
+  void initialize(VkDevice device, std::span<const u8> driverBlob);
+  // Blob atual do driver (vazio em falha).
+  std::vector<u8> driverData() const;
   void shutdown();
 
   // getOrCreate* retornam VK_NULL_HANDLE em falha de criação (nunca lançam);

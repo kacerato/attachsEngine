@@ -32,7 +32,10 @@
 // (ver nota no topo do arquivo), nunca executa este código, então os campos
 // de VK_EXT_debug_utils ficariam sem uso ali (-Werror rejeitaria). Definida
 // aqui, não em device.cpp, porque controla o layout da própria classe abaixo.
-#if defined(__ANDROID__) && !defined(NDEBUG)
+// Desktop (Windows/Linux): compilado sempre, ligado em tempo de execução só
+// com AE_VULKAN_VALIDATION=1 — o mesmo binário de medição serve para auditar
+// a API sem pagar a camada quando ela não foi pedida.
+#if !defined(__ANDROID__) || !defined(NDEBUG)
 #define AETHER_VULKAN_VALIDATION 1
 #else
 #define AETHER_VULKAN_VALIDATION 0
@@ -252,6 +255,17 @@ public:
   // exatamente esse ciclo, repetido a cada troca de tela, que o cache existe
   // para evitar recriar). Ver rhi/pipeline_cache.h.
   PipelineCache &pipelineCache() { return pipelineCache_; }
+  // Arquivo do cache persistente. Definido antes de initializeDevice(): o
+  // cache nasce semeado com o arquivo, se ele for desta GPU/driver. Vazio
+  // desliga a persistência.
+  void setPipelineCachePath(std::string path) { pipelineCachePath_ = std::move(path); }
+  // Grava o cache se cresceu desde a última gravação (escrita atômica:
+  // arquivo temporário + rename). Chamado pelo renderer ao terminar de criar
+  // as pipelines e no shutdown — no Android o processo pode morrer sem shutdown.
+  bool savePipelineCache();
+  u32 pipelineCacheLoadedBytes() const { return pipelineCacheLoadedBytes_; }
+  // Versão efetiva da API: menor entre a instância e o dispositivo.
+  u32 apiVersion() const { return apiVersion_; }
 
   // Item 2.1.4 do plano: features/perfil detectados de verdade em initializeDevice() via
   // vkGetPhysicalDeviceFeatures2 (não presumidos) — classifyDeviceProfile/derivePaths
@@ -320,6 +334,12 @@ private:
   ComputeLimits computeLimits_{};
   VulkanMemoryAllocator memoryAllocator_{};
   PipelineCache pipelineCache_{};
+  std::string pipelineCachePath_;
+  PipelineCacheIdentity pipelineCacheIdentity_{};
+  u64 pipelineCacheSavedBytes_ = 0;
+  u32 pipelineCacheLoadedBytes_ = 0;
+  u32 instanceApiVersion_ = VK_API_VERSION_1_1;
+  u32 apiVersion_ = VK_API_VERSION_1_1;
   DeviceFeatures deviceFeatures_{};
   DeviceProfile deviceProfile_ = DeviceProfile::C;
   EnabledPaths enabledPaths_{};

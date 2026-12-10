@@ -226,7 +226,7 @@ bool InstancedRenderer::createMotionResources() {
   pipeline.pMultisampleState=&multisample;pipeline.pDepthStencilState=&depthState;
   pipeline.pColorBlendState=&blend;pipeline.pDynamicState=&dynamic;
   pipeline.layout=pipelineLayout_;pipeline.renderPass=motionRenderPass_;
-  bool ready=vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+  bool ready=vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                        &motionPipeline_)==VK_SUCCESS;
   // Variante de skin (G6-B): o atributo 2 (tangente, sem uso no vetor) vem do
   // binding 2 com a posição deformada ANTERIOR, n vértices depois da atual.
@@ -245,7 +245,7 @@ bool InstancedRenderer::createMotionResources() {
     skinned.pStages=skinnedStages;skinned.pVertexInputState=&skinnedInput;
     // Pacote no formato largo (sem skin) não tem este pipeline; o vetor do
     // corpo cai para o rígido, e isso é dito no log.
-    if(!packed || vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&skinned,nullptr,
+    if(!packed || vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&skinned,nullptr,
                                             &motionSkinnedPipeline_)!=VK_SUCCESS) {
       motionSkinnedPipeline_=VK_NULL_HANDLE;
       platform::logPrint(platform::LogLevel::Warn,LogTag,"[Motion] variante de skin indisponível; corpos usam vetor rígido.");
@@ -259,7 +259,7 @@ bool InstancedRenderer::createMotionResources() {
   stages[0].module=fullscreen;stages[1].module=cameraFrag;
   pipeline.pVertexInputState=&noVertices;pipeline.pDepthStencilState=&noDepth;
   pipeline.layout=motionCameraLayout_;
-  ready=ready&&vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+  ready=ready&&vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                          &motionCameraPipeline_)==VK_SUCCESS;
   releaseModules();
   motionVectorsActive_=ready;

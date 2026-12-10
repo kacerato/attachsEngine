@@ -369,7 +369,7 @@ bool VulkanMemoryAllocator::createImage(const ImageDesc &desc, VulkanImage *outI
   viewInfo.image = image;
   viewInfo.viewType = desc.depth > 1 ? VK_IMAGE_VIEW_TYPE_3D
                       : desc.cube ? VK_IMAGE_VIEW_TYPE_CUBE
-                      : desc.arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+                      : desc.arrayLayers > 1 || desc.arrayView ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
   viewInfo.format = desc.format;
   viewInfo.subresourceRange.aspectMask = desc.aspectMask;
   viewInfo.subresourceRange.levelCount = desc.mipLevels;

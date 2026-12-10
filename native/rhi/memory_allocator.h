@@ -55,6 +55,10 @@ struct ImageDesc {
   // dono cria sobre handle().
   u32 arrayLayers = 1;
   bool cube = false;
+  // View 2D_ARRAY mesmo com uma camada: o shader que declara sampler2DArray
+  // exige view de array (VUID-...-viewType-07752). Uma view 2D ali é
+  // comportamento indefinido que o Adreno tolera e drivers de desktop não.
+  bool arrayView = false;
 };
 
 bool isImageDescValid(const ImageDesc &desc);

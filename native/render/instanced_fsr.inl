@@ -103,7 +103,7 @@ bool InstancedRenderer::createFsrResources() {
     pipeline.pRasterizationState=&raster;pipeline.pMultisampleState=&multisample;
     pipeline.pColorBlendState=&colorBlend;pipeline.pDynamicState=&dynamic;
     pipeline.layout=fsrPipelineLayout_;pipeline.renderPass=fsrRenderPasses_[pass];
-    const auto result=vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,&fsrPipelines_[pass]);
+    const auto result=vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,&fsrPipelines_[pass]);
     vkDestroyShaderModule(device_,vert,nullptr);vkDestroyShaderModule(device_,frag,nullptr);
     if(result!=VK_SUCCESS) return false;
 

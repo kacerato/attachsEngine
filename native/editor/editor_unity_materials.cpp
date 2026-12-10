@@ -262,7 +262,8 @@ resources::AssetGuid EditorSession::importUnityMaterial(const std::string &path,
     });
   }
   loadTextureAssets();publishMaterialLibrary();files_.rebuildTree();assetRegistryDirty_=true;
-  state_.selectedFile=nativePath;openMaterialInspector(material.guid);
+  // Pela porta única: abre em Propriedades, revela em Arquivos e entra na trilha.
+  if(!openAsset(material.guid,EditorAssetOrigin::Library)) {state_.selectedFile=nativePath;openMaterialInspector(material.guid);}
   std::string publish;if(!ensureTexturesPublished(publish)) reportProblem(EditorConsoleSeverity::Warning,"Material convertido; publicação gráfica pendente: "+publish);
   diagnostic="Material convertido: "+nativePath+" · "+std::to_string(dependencies.size())+" texturas · fonte Unity preservada";
   for(const auto &issue:converted.approximations) diagnostic+="\n"+std::string(resources::UnityMaterialApproximationPrefix)+issue;

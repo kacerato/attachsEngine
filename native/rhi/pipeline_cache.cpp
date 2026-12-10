@@ -1,5 +1,7 @@
 #include "rhi/pipeline_cache.h"
 
+#include <cstring>
+
 namespace ae::rhi {
 
 struct PipelineCache::Impl {
@@ -126,15 +128,39 @@ PipelineCache::~PipelineCache() {
 }
 
 void PipelineCache::initialize(VkDevice device) {
+  initialize(device, {});
+}
+
+void PipelineCache::initialize(VkDevice device, std::span<const u8> driverBlob) {
   shutdown();
   if (device == VK_NULL_HANDLE) return;
   device_ = device;
   VkPipelineCacheCreateInfo cacheInfo{};
   cacheInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-  if (vkCreatePipelineCache(device_, &cacheInfo, nullptr, &driverCache_) != VK_SUCCESS)
-    driverCache_ = VK_NULL_HANDLE;
+  cacheInfo.initialDataSize = driverBlob.size();
+  cacheInfo.pInitialData = driverBlob.empty() ? nullptr : driverBlob.data();
+  if (vkCreatePipelineCache(device_, &cacheInfo, nullptr, &driverCache_) != VK_SUCCESS) {
+    // Semente recusada: o cache vazio continua correto, só mais lento.
+    cacheInfo.initialDataSize = 0;
+    cacheInfo.pInitialData = nullptr;
+    if (vkCreatePipelineCache(device_, &cacheInfo, nullptr, &driverCache_) != VK_SUCCESS)
+      driverCache_ = VK_NULL_HANDLE;
+  }
   impl_ = new Impl(device);
 }
+
+std::vector<u8> PipelineCache::driverData() const {
+  std::vector<u8> blob;
+  if (device_ == VK_NULL_HANDLE || driverCache_ == VK_NULL_HANDLE) return blob;
+  size_t size = 0;
+  if (vkGetPipelineCacheData(device_, driverCache_, &size, nullptr) != VK_SUCCESS || size == 0) return blob;
+  blob.resize(size);
+  if (vkGetPipelineCacheData(device_, driverCache_, &size, blob.data()) != VK_SUCCESS) blob.clear();
+  else blob.resize(size);
+  return blob;
+}
+
+
 
 void PipelineCache::shutdown() {
   if (impl_ == nullptr && driverCache_ == VK_NULL_HANDLE) return;

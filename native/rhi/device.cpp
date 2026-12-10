@@ -8,14 +8,18 @@
 #include "rhi/surface_format.h"
 
 #include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "rhi/descriptor_indexing_support.h"
+#include "rhi/physical_device_choice.h"
 #include <vector>
 
 // AETHER_VULKAN_VALIDATION é definida por device.h (controla o layout da
 // própria classe VulkanDevice) — aqui só inclui <android/log.h> quando o
 // bloco está de fato ativo; o host não tem esse header (ver nota em device.h).
-#if AETHER_VULKAN_VALIDATION
+#if AETHER_VULKAN_VALIDATION && defined(__ANDROID__)
 #include <android/log.h>
 #endif
 
@@ -29,20 +33,48 @@ constexpr const char *kValidationLogTag = "Aether.Vulkan";
 // chegam aqui (build debug apenas — ver initializeInstance) e são roteadas
 // para o logcat, para aparecerem junto do resto do log do shell em vez de um
 // canal separado que ninguém olha.
+enum class ValidationLevel { Verbose, Info, Warn, Error };
+
+void validationLog(ValidationLevel level, const char *format, ...) {
+  va_list args;
+  va_start(args, format);
+#if defined(__ANDROID__)
+  const int priority = level == ValidationLevel::Error  ? ANDROID_LOG_ERROR
+                       : level == ValidationLevel::Warn ? ANDROID_LOG_WARN
+                       : level == ValidationLevel::Info ? ANDROID_LOG_INFO
+                                                        : ANDROID_LOG_VERBOSE;
+  __android_log_vprint(priority, kValidationLogTag, format, args);
+#else
+  static const char *const prefixes[] = {"V", "I", "W", "E"};
+  std::fprintf(stderr, "%s/%s: ", prefixes[static_cast<int>(level)], kValidationLogTag);
+  std::vfprintf(stderr, format, args);
+  std::fputc('\n', stderr);
+#endif
+  va_end(args);
+}
+
+// No Android debug a camada sobe sempre que estiver empacotada; no desktop só
+// quando pedida, porque o binário de release também é o de medição.
+bool validationRequested() {
+#if defined(__ANDROID__)
+  return true;
+#else
+  const char *value = std::getenv("AE_VULKAN_VALIDATION");
+  return value != nullptr && value[0] != '\0' && value[0] != '0';
+#endif
+}
+
 VKAPI_ATTR VkBool32 VKAPI_CALL debugUtilsCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT /*type*/,
     const VkDebugUtilsMessengerCallbackDataEXT *callbackData, void * /*userData*/) {
-  const int priority = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
-                           ? ANDROID_LOG_ERROR
-                       : (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT)
-                           ? ANDROID_LOG_WARN
-                       : (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) ? ANDROID_LOG_INFO
-                                                                                   : ANDROID_LOG_VERBOSE;
-  __android_log_print(priority, kValidationLogTag, "[%s] %s",
-                      callbackData->pMessageIdName != nullptr ? callbackData->pMessageIdName : "?",
-                      callbackData->pMessage != nullptr ? callbackData->pMessage : "");
+  const ValidationLevel level = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)     ? ValidationLevel::Error
+                                : (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) ? ValidationLevel::Warn
+                                : (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT)    ? ValidationLevel::Info
+                                                                                               : ValidationLevel::Verbose;
+  validationLog(level, "[%s] %s", callbackData->pMessageIdName != nullptr ? callbackData->pMessageIdName : "?",
+                callbackData->pMessage != nullptr ? callbackData->pMessage : "");
   // VK_FALSE: nunca abortar a chamada Vulkan que gerou o aviso — a camada de
-  // validação já é opt-in só em debug; abortar a chamada mudaria o
+  // validação já é opt-in; abortar a chamada mudaria o
   // comportamento observável do app entre build debug e release, o oposto
   // do que uma ferramenta de diagnóstico deve fazer.
   return VK_FALSE;
@@ -416,6 +448,7 @@ void VulkanDevice::shutdown() {
   // (vkDeviceWaitIdle) antes de destruir o device.
   if (device_ != VK_NULL_HANDLE) {
     vkDeviceWaitIdle(device_);
+    savePipelineCache();
     pipelineCache_.shutdown();
     memoryAllocator_.shutdown();
     if (presentationScheduler_ != nullptr)
@@ -452,6 +485,31 @@ void VulkanDevice::shutdown() {
   enabledPaths_ = {};
   deviceProfile_ = DeviceProfile::C;
   presentationScheduler_ = nullptr;
+}
+
+bool VulkanDevice::savePipelineCache() {
+  if (pipelineCachePath_.empty() || device_ == VK_NULL_HANDLE) return false;
+  const std::vector<u8> blob = pipelineCache_.driverData();
+  if (blob.empty() || blob.size() <= pipelineCacheSavedBytes_) return blob.size() == pipelineCacheSavedBytes_;
+  const std::vector<u8> file = wrapPipelineCacheBlob(pipelineCacheIdentity_, blob);
+  const std::string temporary = pipelineCachePath_ + ".tmp";
+  FILE *output = std::fopen(temporary.c_str(), "wb");
+  if (output == nullptr) return false;
+  const bool written = std::fwrite(file.data(), 1, file.size(), output) == file.size();
+  const bool closed = std::fclose(output) == 0;
+  if (!written || !closed) {
+    std::remove(temporary.c_str());
+    return false;
+  }
+#if defined(_WIN32)
+  std::remove(pipelineCachePath_.c_str()); // rename do MSVCRT não substitui
+#endif
+  if (std::rename(temporary.c_str(), pipelineCachePath_.c_str()) != 0) {
+    std::remove(temporary.c_str());
+    return false;
+  }
+  pipelineCacheSavedBytes_ = blob.size();
+  return true;
 }
 
 #if AETHER_VULKAN_VALIDATION
@@ -516,9 +574,10 @@ bool VulkanDevice::initializeInstance(const char *appName,
   if (vkEnumerateInstanceExtensionProperties(nullptr, &availableExtensionCount, nullptr) != VK_SUCCESS) {
     return false;
   }
-  VkExtensionProperties available[64];
-  availableExtensionCount = availableExtensionCount > 64 ? 64 : availableExtensionCount;
-  if (vkEnumerateInstanceExtensionProperties(nullptr, &availableExtensionCount, available) != VK_SUCCESS) {
+  // Vetor, não array fixo: loaders de desktop com camadas implícitas (overlays,
+  // gravadores) passam facilmente de dezenas de extensões de instância.
+  std::vector<VkExtensionProperties> available(availableExtensionCount);
+  if (vkEnumerateInstanceExtensionProperties(nullptr, &availableExtensionCount, available.data()) != VK_SUCCESS) {
     return false;
   }
   for (u32 required = 0; required < requiredExtensionCount; ++required) {
@@ -569,8 +628,9 @@ bool VulkanDevice::initializeInstance(const char *appName,
   // libVkLayer_khronos_validation.so empacotado no APK (ver
   // native/third_party/vulkan-validation-layers/) a camada simplesmente não
   // aparece na enumeração e o shell sobe normalmente sem ela.
+  const bool wantValidation = validationRequested();
   bool debugUtilsExtensionAvailable = false;
-  for (u32 candidate = 0; candidate < availableExtensionCount; ++candidate) {
+  for (u32 candidate = 0; wantValidation && candidate < availableExtensionCount; ++candidate) {
     if (std::strcmp(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, available[candidate].extensionName) == 0) {
       debugUtilsExtensionAvailable = true;
       break;
@@ -578,7 +638,7 @@ bool VulkanDevice::initializeInstance(const char *appName,
   }
 
   bool validationLayerAvailable = false;
-  {
+  if (wantValidation) {
     u32 availableLayerCount = 0;
     vkEnumerateInstanceLayerProperties(&availableLayerCount, nullptr);
     if (availableLayerCount > 0) {
@@ -615,9 +675,19 @@ bool VulkanDevice::initializeInstance(const char *appName,
   appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
   appInfo.pEngineName = "Aether";
   appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
-  // Vulkan 1.1 é o piso de hardware definido pelo plano. Recursos 1.3 são
-  // habilitados por capability profile, nunca presumidos na criação base.
-  appInfo.apiVersion = VK_API_VERSION_1_1;
+  // Vulkan 1.1 é o piso de hardware definido pelo plano. A instância pede a
+  // maior versão que o loader conhece, até 1.3: pedir só 1.1 limitava a
+  // versão efetiva do dispositivo a 1.1 mesmo num Adreno/desktop 1.3, e o
+  // perfil de capacidade lia o apiVersion do dispositivo como se valesse.
+  // Recursos acima de 1.1 continuam habilitados por consulta, nunca presumidos.
+  instanceApiVersion_ = VK_API_VERSION_1_1;
+  if (auto enumerateVersion = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+          vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"))) {
+    u32 loaderVersion = VK_API_VERSION_1_0;
+    if (enumerateVersion(&loaderVersion) == VK_SUCCESS)
+      instanceApiVersion_ = std::clamp(loaderVersion, VK_API_VERSION_1_1, VK_API_VERSION_1_3);
+  }
+  appInfo.apiVersion = instanceApiVersion_;
 
   VkInstanceCreateInfo instInfo{};
   instInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -639,7 +709,7 @@ bool VulkanDevice::initializeInstance(const char *appName,
   }
 
 #if AETHER_VULKAN_VALIDATION
-  __android_log_print(ANDROID_LOG_INFO, "Aether.Vulkan",
+  if (wantValidation) validationLog(ValidationLevel::Info,
       "[VulkanDiagnostics] validation=%s debug_utils=%s",
       validationLayerAvailable ? "enabled" : "disabled",
       debugUtilsExtensionAvailable ? "enabled" : "disabled");
@@ -674,36 +744,55 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
   if (physCount == 0) {
     return false;
   }
-  // Aloca em pilha para o caso comum (poucos GPUs físicas); um dispositivo
-  // mobile real tem exatamente uma.
-  VkPhysicalDevice candidates[8];
-  physCount = physCount > 8 ? 8 : physCount;
-  vkEnumeratePhysicalDevices(instance_, &physCount, candidates);
-  bool found = false;
-  for (u32 physicalIndex = 0; physicalIndex < physCount && !found; ++physicalIndex) {
+  std::vector<VkPhysicalDevice> devices(physCount);
+  vkEnumeratePhysicalDevices(instance_, &physCount, devices.data());
+  devices.resize(physCount);
+  struct Usable { VkPhysicalDevice device; u32 queueFamily; VkPhysicalDeviceProperties properties; };
+  std::vector<Usable> usable;
+  std::vector<PhysicalDeviceCandidate> candidates;
+  for (u32 physicalIndex = 0; physicalIndex < physCount; ++physicalIndex) {
     u32 queueFamilyCount = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(candidates[physicalIndex], &queueFamilyCount, nullptr);
-    VkQueueFamilyProperties queueFamilies[16];
-    queueFamilyCount = queueFamilyCount > 16 ? 16 : queueFamilyCount;
-    vkGetPhysicalDeviceQueueFamilyProperties(candidates[physicalIndex], &queueFamilyCount, queueFamilies);
-
+    vkGetPhysicalDeviceQueueFamilyProperties(devices[physicalIndex], &queueFamilyCount, nullptr);
+    std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
+    vkGetPhysicalDeviceQueueFamilyProperties(devices[physicalIndex], &queueFamilyCount, queueFamilies.data());
     for (u32 queueIndex = 0; queueIndex < queueFamilyCount; ++queueIndex) {
       if ((queueFamilies[queueIndex].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) continue;
       VkBool32 supportsPresentation = VK_TRUE;
-      if (presentationSurface != VK_NULL_HANDLE) {
-        if (vkGetPhysicalDeviceSurfaceSupportKHR(candidates[physicalIndex], queueIndex,
-                                                presentationSurface,
-                                                &supportsPresentation) != VK_SUCCESS) {
-          supportsPresentation = VK_FALSE;
-        }
-      }
-      if (supportsPresentation == VK_TRUE) {
-        physicalDevice_ = candidates[physicalIndex];
-        graphicsQueueFamily_ = queueIndex;
-        found = true;
-        break;
-      }
+      if (presentationSurface != VK_NULL_HANDLE &&
+          vkGetPhysicalDeviceSurfaceSupportKHR(devices[physicalIndex], queueIndex, presentationSurface,
+                                               &supportsPresentation) != VK_SUCCESS)
+        supportsPresentation = VK_FALSE;
+      if (supportsPresentation != VK_TRUE) continue;
+      Usable entry{devices[physicalIndex], queueIndex, {}};
+      vkGetPhysicalDeviceProperties(entry.device, &entry.properties);
+      usable.push_back(entry);
+      break;
     }
+  }
+  for (usize i = 0; i < usable.size(); ++i) {
+    VkPhysicalDeviceMemoryProperties memory{};
+    vkGetPhysicalDeviceMemoryProperties(usable[i].device, &memory);
+    u64 local = 0;
+    for (u32 heap = 0; heap < memory.memoryHeapCount; ++heap)
+      if (memory.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) local += memory.memoryHeaps[heap].size;
+    PhysicalDeviceCandidate candidate{};
+    candidate.index = static_cast<u32>(i);
+    candidate.type = usable[i].properties.deviceType;
+    candidate.apiVersion = usable[i].properties.apiVersion;
+    candidate.deviceLocalBytes = local;
+    candidate.name = usable[i].properties.deviceName;
+    candidates.push_back(candidate);
+  }
+  const int chosen = choosePhysicalDevice(candidates, std::getenv("AE_VULKAN_DEVICE"));
+  const bool found = chosen >= 0;
+  if (found) {
+    physicalDevice_ = usable[static_cast<usize>(chosen)].device;
+    graphicsQueueFamily_ = usable[static_cast<usize>(chosen)].queueFamily;
+#if AETHER_VULKAN_VALIDATION
+    if (usable.size() > 1 && validationRequested())
+      validationLog(ValidationLevel::Info, "[Device] %zu GPUs capazes; escolhida: %s", usable.size(),
+                    usable[static_cast<usize>(chosen)].properties.deviceName);
+#endif
   }
   if (!found) return false;
 
@@ -985,7 +1074,33 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
     device_ = VK_NULL_HANDLE;
     return false;
   }
-  pipelineCache_.initialize(device_);
+  {
+    VkPhysicalDeviceProperties identityProperties{};
+    vkGetPhysicalDeviceProperties(physicalDevice_, &identityProperties);
+    pipelineCacheIdentity_ = {};
+    pipelineCacheIdentity_.vendorId = identityProperties.vendorID;
+    pipelineCacheIdentity_.deviceId = identityProperties.deviceID;
+    pipelineCacheIdentity_.driverVersion = identityProperties.driverVersion;
+    std::memcpy(pipelineCacheIdentity_.cacheUuid, identityProperties.pipelineCacheUUID, VK_UUID_SIZE);
+    apiVersion_ = std::min(instanceApiVersion_, identityProperties.apiVersion);
+    std::vector<u8> file;
+    if (!pipelineCachePath_.empty()) {
+      if (FILE *input = std::fopen(pipelineCachePath_.c_str(), "rb")) {
+        std::fseek(input, 0, SEEK_END);
+        const long size = std::ftell(input);
+        std::fseek(input, 0, SEEK_SET);
+        if (size > 0 && size < (256l << 20)) {
+          file.resize(static_cast<usize>(size));
+          if (std::fread(file.data(), 1, file.size(), input) != file.size()) file.clear();
+        }
+        std::fclose(input);
+      }
+    }
+    const auto seed = unwrapPipelineCacheBlob(pipelineCacheIdentity_, file);
+    pipelineCache_.initialize(device_, seed);
+    pipelineCacheLoadedBytes_ = static_cast<u32>(seed.size());
+    pipelineCacheSavedBytes_ = seed.size();
+  }
 
   // Preenche DeviceFeatures com os dados reais consultados acima e deriva perfil/caminhos
   // habilitados via a lógica pura já testada headless (device_profile.cpp) — não reimplementamos
@@ -999,7 +1114,7 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
   deviceFeatures_.deviceId = deviceProperties.deviceID;
   std::strncpy(deviceFeatures_.deviceName.data(), deviceProperties.deviceName,
                deviceFeatures_.deviceName.size() - 1);
-  deviceFeatures_.vulkan1_3 = deviceProperties.apiVersion >= VK_API_VERSION_1_3;
+  deviceFeatures_.vulkan1_3 = apiVersion_ >= VK_API_VERSION_1_3;
   deviceFeatures_.descriptorIndexing = descriptorIndexingExtensionSupported;
   deviceFeatures_.bindlessNonUniformIndexing = bindlessSupported;
   deviceFeatures_.maxBoundDescriptorSets = deviceProperties.limits.maxBoundDescriptorSets;
@@ -1041,7 +1156,7 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
       temporalUpscalerFeatures_.computeSubgroupBasic &&
       (subgroup.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT) != 0;
 #if AETHER_VULKAN_VALIDATION
-  __android_log_print(ANDROID_LOG_INFO, kValidationLogTag,
+  if (validationRequested()) validationLog(ValidationLevel::Info,
       "[TemporalUpscaler] float16=%d int16=%d storage_ext=%d storage_write_noformat=%d subgroup_compute=%d quad=%d",
       temporalUpscalerFeatures_.shaderFloat16, temporalUpscalerFeatures_.shaderInt16,
       temporalUpscalerFeatures_.storageImageExtendedFormats,

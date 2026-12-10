@@ -81,7 +81,7 @@ bool InstancedRenderer::createPostShaderPipeline(VkRenderPass renderPass,bool ad
     pipeline.pInputAssemblyState=&assembly;pipeline.pViewportState=&viewport;pipeline.pRasterizationState=&raster;
     pipeline.pMultisampleState=&multisample;pipeline.pDepthStencilState=&depth;pipeline.pColorBlendState=&colorBlend;
     pipeline.pDynamicState=&dynamic;pipeline.layout=postPipelineLayout_;pipeline.renderPass=renderPass;
-    ready=vkCreateGraphicsPipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,&out)==VK_SUCCESS;
+    ready=vkCreateGraphicsPipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,&out)==VK_SUCCESS;
   }
   if(vert) vkDestroyShaderModule(device_,vert,nullptr);
   if(frag) vkDestroyShaderModule(device_,frag,nullptr);

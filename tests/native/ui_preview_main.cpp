@@ -1963,7 +1963,8 @@ int main(int argc, char **argv) {
     }
   }
   // Material do projeto em Propriedades (a vista é a que a sessão prepara).
-  if(argc>4 && (std::string(argv[4])=="material-asset" || std::string(argv[4])=="multi-material" || std::string(argv[4])=="material-uv")) {
+  const bool assetDoor=argc>4 && std::string(argv[4]).starts_with("asset-door");
+  if(argc>4 && (std::string(argv[4])=="material-asset" || std::string(argv[4])=="multi-material" || std::string(argv[4])=="material-uv" || assetDoor)) {
     state.materialInspector=resources::assetGuidFromSeed("preview-material");state.materialShared=true;
     auto &view=state.materialSlotView;view.slots=1;view.shared=true;view.name="Madeira envernizada";
     state.materialInspectorPath="Materiais/Madeira envernizada.material";state.materialInspectorRevision=7;
@@ -1984,6 +1985,14 @@ int main(int argc, char **argv) {
     view.textureNames[1]="madeira-normal.png";view.textureOrigins[1]="do material do projeto · amostragem própria";
     view.textureNames[2]="Textura da fonte de cada uso";view.textureOrigins[2]="da fonte de cada uso";
     view.textureNames[3]="Sem textura";view.textureOrigins[3]="do material do projeto";
+    // Porta única: o material chegou pela Biblioteca depois do perfil do céu;
+    // a barra mostra Voltar, o caminho, Arquivos e Biblioteca.
+    if(assetDoor) {
+      auto &route=state.assetRoute;route.guid=state.materialInspector;route.path=state.materialInspectorPath;
+      route.previousName="Céu de tarde.aeprofile";route.depth=2;route.origin=editor::EditorAssetOrigin::Library;
+      if(std::string(argv[4])!="asset-door-files") route.libraryItem=resources::assetGuidFromSeed("preview-library-item");
+      state.compactPanel=editor::EditorScreenState::CompactPanel::Inspector;
+    }
   }
   // Barra de status com mensagem do console e trabalhos; "status-tasks" abre a janela.
   if(argc>4 && std::string(argv[4]).starts_with("status")) {

@@ -90,7 +90,7 @@ bool InstancedRenderer::createAutoExposureResources() {
     pipeline.stage.sType=VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     pipeline.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;pipeline.stage.module=module;
     pipeline.stage.pName="main";
-    const bool ok=vkCreateComputePipelines(device_,VK_NULL_HANDLE,1,&pipeline,nullptr,
+    const bool ok=vkCreateComputePipelines(device_, pipelineCacheHandle(),1,&pipeline,nullptr,
                                             &autoExposurePipelines_[i])==VK_SUCCESS;
     vkDestroyShaderModule(device_,module,nullptr);
     if(!ok) {

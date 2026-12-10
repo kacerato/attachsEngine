@@ -6734,3 +6734,73 @@ AE_TEST(g7_generated_aim_scene_touch) {
   AE_EXPECT_TRUE(released>first&&second>released,("entregas "+std::to_string(first)+" "+std::to_string(released)+" "+std::to_string(second)).c_str());
   session.handlePointer({0,UiPointerPhase::Up,button,1.45});session.advanceClock(1.5f);session.extractPlayMap(draws);
 }
+
+// Porta única dos recursos (Godot 4.3 Inspector: histórico de objetos editados;
+// Unity 6000.0 EditorGUIUtility.PingObject): toda porta de entrada abre o
+// recurso pelo mesmo roteador, que revela o arquivo, empilha a trilha e
+// desenha a mesma barra no topo do Inspector do recurso. O pedido de
+// importação é um só, visto por tipo pelo shell.
+AE_TEST(asset_door_routes_every_entry_through_one_trail_and_one_import_request) {
+  namespace fs=std::filesystem;
+  Fixture f;auto &doc=f.session.document();
+  const auto root=fs::temp_directory_path()/("aether-porta-unica-"+
+      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  struct Cleanup {fs::path path;~Cleanup(){std::error_code error;fs::remove_all(path,error);}} cleanup{root};
+  fs::create_directories(root);
+  AE_EXPECT_TRUE(f.session.setProjectDirectory(root.string().c_str()),"projeto aberto");
+  std::string diagnostic;
+  const auto material=f.session.createMaterialFromSlot(f.cube,0,diagnostic);
+  AE_EXPECT_TRUE(material.valid(),diagnostic.c_str());
+  const auto sky=doc.createEntity(doc.root(),EditorEntityKind::Folder,"Tarde");
+  auto value=*doc.find(sky);const auto instance=value.components.add(scene::Environment::descriptor)->instanceId();
+  AE_EXPECT_TRUE(doc.applyEntityValues(sky,value),"ambiente");
+  const auto profile=f.session.createEnvironmentProfile(sky,instance,diagnostic);
+  AE_EXPECT_TRUE(profile.valid(),diagnostic.c_str());
+  f.session.history().clear();
+  const auto &state=f.session.screen();
+  const auto materialPath=f.session.assets().find(material)->path;
+  const auto materialName=materialPath.substr(materialPath.rfind('/')+1);
+  // Busca global: abre em Propriedades e revela em Arquivos, pela mesma porta.
+  const_cast<EditorScreenState&>(state).filesCollapsed=true;
+  AE_EXPECT_TRUE(f.session.openAsset(material,EditorAssetOrigin::Search),"material pela busca");
+  f.session.update();
+  AE_EXPECT_TRUE(state.materialInspector==material && state.selectedFile==materialPath && !state.filesCollapsed,"aberto e revelado");
+  AE_EXPECT_TRUE(state.assetRoute.guid==material && state.assetRoute.depth==1 && state.assetRoute.previousName.empty(),"trilha com um");
+  AE_EXPECT_TRUE(state.assetRoute.origin==EditorAssetOrigin::Search,"origem registrada");
+  // A barra só existe no Inspector desse recurso, e Voltar só com anterior.
+  AE_EXPECT_TRUE(locateWidget(f.session,widgetId(EditorWidget::AssetRouteReveal)).x>=0,"Arquivos na barra");
+  AE_EXPECT_TRUE(locateWidget(f.session,widgetId(EditorWidget::AssetRouteBack)).x<0,"sem Voltar no primeiro");
+  AE_EXPECT_TRUE(locateWidget(f.session,widgetId(EditorWidget::AssetRouteLibrary)).x<0,"sem Biblioteca sem pacote");
+  // Reabrir o mesmo não empilha.
+  AE_EXPECT_TRUE(f.session.openAsset(material,EditorAssetOrigin::Files),"de novo");
+  AE_EXPECT_EQ(static_cast<u32>(f.session.assetTrail().size()),1u,"trilha sem repetição");
+  // Arquivos abre o perfil: a trilha lembra o material.
+  EditorFileEntry file;const auto profilePath=f.session.assets().find(profile)->path;
+  file.relativePath=profilePath;file.name=profilePath.substr(profilePath.rfind('/')+1);
+  f.session.openProjectFile(file);f.session.update();
+  AE_EXPECT_TRUE(state.profileInspector==profile && state.assetRoute.guid==profile,"perfil em Propriedades");
+  AE_EXPECT_TRUE(state.assetRoute.depth==2 && state.assetRoute.previousName==materialName,state.assetRoute.previousName.c_str());
+  // Voltar pela barra reabre o material sem empilhar.
+  tapWidget(f,widgetId(EditorWidget::AssetRouteBack));
+  AE_EXPECT_TRUE(state.materialInspector==material && !state.profileInspector.valid(),"voltou ao material");
+  AE_EXPECT_TRUE(state.assetRoute.guid==material && state.assetRoute.depth==1 && f.session.assetTrail().size()==1,"trilha desempilhada");
+  AE_EXPECT_TRUE(state.assetRoute.origin==EditorAssetOrigin::Trail,"origem Trilha");
+  // Revelar: seleção de Arquivos no recurso da barra.
+  const_cast<EditorScreenState&>(state).selectedFile.clear();
+  tapWidget(f,widgetId(EditorWidget::AssetRouteReveal));
+  AE_EXPECT_TRUE(state.selectedFile==materialPath && state.status.starts_with("Em Arquivos"),state.status.c_str());
+  AE_EXPECT_TRUE(!f.session.showActiveAssetInLibrary(),"sem item de pacote, sem Biblioteca");
+  // Recurso não registrado: recusado sem mexer na trilha.
+  AE_EXPECT_TRUE(!f.session.openAsset(resources::assetGuidFromSeed("nao-existe"),EditorAssetOrigin::Picker),"guid desconhecido recusado");
+  AE_EXPECT_EQ(static_cast<u32>(f.session.assetTrail().size()),1u,"trilha intacta");
+  // Pedido de importação único: um tipo por vez, consumido uma vez.
+  f.session.requestImport(EditorImportKind::Texture);
+  AE_EXPECT_TRUE(f.session.pendingImportRequest()==EditorImportKind::Texture,"pedido pendente");
+  AE_EXPECT_TRUE(!f.session.consumeModelImportRequest(),"outro tipo não consome");
+  AE_EXPECT_TRUE(f.session.consumeTextureImportRequest() && state.importTexture && !state.importEnvironment,"textura consumida no modo dela");
+  AE_EXPECT_TRUE(!f.session.consumeTextureImportRequest() && f.session.pendingImportRequest()==EditorImportKind::None,"uma vez só");
+  // Um segundo pedido substitui o primeiro: a fila tem um lugar só.
+  f.session.requestImport(EditorImportKind::Environment);f.session.requestImport(EditorImportKind::Model);
+  AE_EXPECT_TRUE(!f.session.consumeEnvironmentImportRequest(),"o pedido anterior foi substituído");
+  AE_EXPECT_TRUE(f.session.consumeImportRequest()==EditorImportKind::Model && !state.importTexture && !state.importEnvironment,"modelo no modo dele");
+}

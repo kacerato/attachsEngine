@@ -360,13 +360,13 @@ bool InstancedRenderer::createParticleResources() {
     pipeline.pDynamicState = &dynamic;
     pipeline.layout = p.layout;
     pipeline.renderPass = p.renderPass;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &p.pipelines[family]) == VK_SUCCESS;
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &p.pipelines[family]) == VK_SUCCESS;
     if (!ok) break;
     // Malha: mesmo estado, outro vértice. Profundidade só testada (sem escrita),
     // como o billboard; a ordem é a dos lotes.
     pipeline.pStages = meshStages;
     pipeline.pVertexInputState = &meshVertex;
-    ok = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeline, nullptr, &p.meshPipelines[family]) == VK_SUCCESS;
+    ok = vkCreateGraphicsPipelines(device_, pipelineCacheHandle(), 1, &pipeline, nullptr, &p.meshPipelines[family]) == VK_SUCCESS;
   }
   releaseModules();
   if (!ok) return false;

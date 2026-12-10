@@ -30,6 +30,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,8 @@ struct Options {
   bool hasCamera = false;  // --camera x,y,z,yaw,pitch: pose fixa para A/B
   platform::FreeCameraState camera{};
   bool orbit = false; // câmera gira devagar: evita medir só uma pose parada
+  // --pipeline-cache arquivo|off. Padrão: pasta de cache do usuário.
+  std::string pipelineCache = "auto";
   u32 heapTrace = 0;  // --heap-trace N: top N locais que alocam no drawFrame
 };
 
@@ -97,6 +100,7 @@ bool parseOptions(int argc, char **argv, Options &options) {
     else if (arg == "--warmup") options.warmup = static_cast<u32>(std::atoi(value("--warmup")));
     else if (arg == "--report") options.report = value("--report");
     else if (arg == "--orbit") options.orbit = true;
+    else if (arg == "--pipeline-cache") options.pipelineCache = value("--pipeline-cache");
     else if (arg == "--heap-trace") options.heapTrace = static_cast<u32>(std::atoi(value("--heap-trace")));
     else if (arg == "--screenshot") options.screenshot = value("--screenshot");
     else if (arg == "--gameplay-camera") options.gameplayCamera = true;
@@ -154,6 +158,26 @@ struct Series {
   }
 };
 
+
+// Pasta de cache por usuário: %LOCALAPPDATA%\\Astra no Windows, $XDG_CACHE_HOME
+// ou ~/.cache/astra no Linux. Falhar em criá-la só desliga a persistência.
+std::string resolvePipelineCachePath(const std::string &option) {
+  if (option == "off" || option.empty()) return {};
+  if (option != "auto") return option;
+  std::filesystem::path base;
+#if defined(_WIN32)
+  if (const char *local = std::getenv("LOCALAPPDATA")) base = std::filesystem::path(local) / "Astra";
+#else
+  if (const char *xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) base = std::filesystem::path(xdg) / "astra";
+  else if (const char *home = std::getenv("HOME")) base = std::filesystem::path(home) / ".cache" / "astra";
+#endif
+  if (base.empty()) return {};
+  std::error_code error;
+  std::filesystem::create_directories(base, error);
+  if (error) return {};
+  return (base / "pipeline.cache").string();
+}
+
 class DesktopShell final {
 public:
   explicit DesktopShell(const Options &options) : options_(options), assets_(options.assets) {}
@@ -170,6 +194,7 @@ public:
       return false;
     }
     surface_ = window_.createSurface(device_.instance());
+    device_.setPipelineCachePath(resolvePipelineCachePath(options_.pipelineCache));
     if (surface_ == VK_NULL_HANDLE || !device_.initializeDevice(surface_, true)) {
       platform::logPrint(platform::LogLevel::Error, LogTag, "Nenhuma GPU apresenta nesta surface.");
       return false;
@@ -534,7 +559,8 @@ int main(int argc, char **argv) {
                  "       [--headless] [--present fifo|mailbox|immediate] [--target-hz 120]\n"
                  "       [--preset auto|c|b|a|s] [--scale F] [--drs on|off] [--frames N --warmup N]\n"
                  "       [--orbit] [--report arquivo.json] [--screenshot quadro.ppm] [--shadow-d16 on|off]\n"
-                 "       [--heap-trace N]\n");
+                 "       [--heap-trace N] [--pipeline-cache arquivo|off]\n"
+                 "variáveis: AE_VULKAN_VALIDATION=1 (camada Khronos), AE_VULKAN_DEVICE=índice|nome (GPU)\n");
     return 2;
   }
   DesktopShell shell(options);

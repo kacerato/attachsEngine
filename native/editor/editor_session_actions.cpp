@@ -1208,7 +1208,10 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
         return true;
       }
       if(key>=widgetId(EditorWidget::TextureManagerRowBase) && key-widgetId(EditorWidget::TextureManagerRowBase)<textures_.size()) {
-        openTextureInspector(key-widgetId(EditorWidget::TextureManagerRowBase));return true;
+        // O gerenciador guarda o "<" de volta para a grade; a trilha registra
+        // a textura como qualquer recurso aberto pela porta única.
+        const u32 index=key-widgetId(EditorWidget::TextureManagerRowBase);
+        openTextureInspector(index);recordAssetRoute(textures_[index].path,EditorAssetOrigin::Files);return true;
       }
       if(key>=widgetId(EditorWidget::TextureUserBase) && key-widgetId(EditorWidget::TextureUserBase)<state_.textureUserEntities.size()) {
         const auto id=state_.textureUserEntities[key-widgetId(EditorWidget::TextureUserBase)];
@@ -1538,6 +1541,10 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
       state_.importLinkMenu=false;return true;
     }
     // Recurso aberto em Propriedades → janela focada.
+    // Barra do recurso (porta única): anterior na trilha, Arquivos, Biblioteca.
+    if(key==widgetId(EditorWidget::AssetRouteBack)) {assetRouteBack();return true;}
+    if(key==widgetId(EditorWidget::AssetRouteReveal)) {revealActiveAsset();return true;}
+    if(key==widgetId(EditorWidget::AssetRouteLibrary)) {showActiveAssetInLibrary();return true;}
     if(key==widgetId(EditorWidget::AssetInspectorFocus)) {
       using Kind=EditorScreenState::FocusedAsset;
       const bool ok=state_.materialInspector.valid()?openFocusedAsset(Kind::Material,state_.materialInspector):
@@ -1648,7 +1655,7 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
       return true;
     }
     if(key==widgetId(EditorWidget::LibraryClose)) {state_.workspace=EditorWorkspace::Scene;return true;}
-    if(key==widgetId(EditorWidget::LibraryImport)) {state_.libraryImportRequested=true;return true;}
+    if(key==widgetId(EditorWidget::LibraryImport)) {requestImport(EditorImportKind::Library);return true;}
     if(key==widgetId(EditorWidget::LibrarySearch)) {state_.searchingLibrary=true;return true;}
     if(key==widgetId(EditorWidget::LibraryDetailsClose)) {state_.libraryDiagnostic.clear();state_.libraryDiagnosticScroll=0;state_.libraryConflict=false;state_.libraryDetailItem={};state_.libraryDetailName.clear();return true;}
     if(key==widgetId(EditorWidget::LibraryKinds)) {state_.libraryKind=(state_.libraryKind+1)%12;state_.libraryAuditFilter=0;state_.libraryScroll=0;refreshLibraryRows();return true;}
@@ -1701,17 +1708,7 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
     if(key>=widgetId(EditorWidget::LibraryItemDetailsBase)&&key<widgetId(EditorWidget::LibraryItemDetailsBase)+resources::LibraryIndex::MaximumItems) {
       const auto row=key-widgetId(EditorWidget::LibraryItemDetailsBase);if(row>=state_.libraryRows.size())return true;
       const auto *item=library_.item(state_.libraryRows[row].id);if(!item)return true;
-      state_.libraryDetailItem=item->id;state_.libraryConflict=false;const auto resolution=library_.resolve(item->id,assets_);
-      state_.libraryDetailName=std::filesystem::path(item->path).filename().string();
-      const bool ready=resolution.output&&resolution.state==resources::LibraryResolutionState::Registered;
-      state_.libraryCanInstantiate=ready&&item->kind==resources::LibraryItemKind::Prefab;
-      state_.libraryCanAssignController=ready&&item->kind==resources::LibraryItemKind::Controller;
-      state_.libraryCanReimport=item->path.ends_with(".anim")||item->path.ends_with(".prefab")||item->path.ends_with(".controller");
-      state_.libraryDiagnostic=item->path+"\nOrigem: "+item->sourceIdentity+"\nSHA-256 original: "+item->sourceHash+"\n"+resolution.diagnostic;
-      for(const auto &loss:item->knownLosses)
-        state_.libraryDiagnostic+=(loss.starts_with(resources::UnityMaterialApproximationPrefix)?"\n":"\nConversão: ")+loss;
-      for(const auto dep:item->dependencies){const auto *source=library_.item(dep);state_.libraryDiagnostic+="\nDependência: "+(source?source->path:dep.text()+" (ausente)");}
-      state_.libraryDiagnosticScroll=0;return true;
+      showLibraryItemDetails(*item);return true;
     }
     if(key==widgetId(EditorWidget::LibraryPackages)) {
       usize next=0;for(usize i=0;i<state_.libraryPackages.size();++i)if(state_.libraryPackages[i].id==state_.libraryPackage)next=(i+1)%state_.libraryPackages.size();
@@ -2047,7 +2044,7 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
       const auto *environment=component&&&component->type()==&scene::Environment::descriptor?
           static_cast<const scene::Environment*>(component):nullptr;
       state_.meshPicker=false;state_.resourceInstance=0;state_.resourceProperty.clear();
-      if(!environment||!openProfileInspector(environment->values.skybox)) state_.status="Material do céu indisponível";
+      if(!environment||!openAsset(environment->values.skybox,EditorAssetOrigin::Picker)) state_.status="Material do céu indisponível";
       return true;
     }
     if(key==widgetId(EditorWidget::LightingCreateEnvironment)) {
@@ -2488,7 +2485,7 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
           record->type==resources::AssetType::EnvironmentMap?Kind::EnvironmentMap:
           (record->type==resources::AssetType::EnvironmentProfile||record->type==resources::AssetType::SkyboxMaterial)?
           Kind::EnvironmentProfile:Kind::None;
-      if(kind!=Kind::None && openFocusedAsset(kind,record->guid)) return true;
+      if(kind!=Kind::None && openFocusedAsset(kind,record->guid)) {recordAssetRoute(entry.relativePath,EditorAssetOrigin::Window);return true;}
     }
   }
   if(state_.files && routing.dragging && routing.widgetId>=widgetId(EditorWidget::FileRowBase)
@@ -2521,7 +2518,7 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
   }
   if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportWave)) {
     if(isPlaying() || history_.isOpen()) return false;
-    state_.waveImportRequested=true;state_.codeFiles=false;state_.creationMenu=false;
+    requestImport(EditorImportKind::Wave);
     return true;
   }
   if(routing.tapped && state_.files && !history_.isOpen() && !isPlaying()) {
@@ -2601,9 +2598,9 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
       selectFiles(std::move(paths));
       return true;
     }
-    if(key==widgetId(EditorWidget::ImportModel)) {state_.modelImportRequested=true;state_.codeFiles=false;return true;}
-    if(key==widgetId(EditorWidget::ImportEnvironment)) {state_.environmentImportRequested=true;state_.codeFiles=false;return true;}
-    if(key==widgetId(EditorWidget::ImportTexture)) {state_.textureImportRequested=true;state_.codeFiles=false;return true;}
+    if(key==widgetId(EditorWidget::ImportModel)) {requestImport(EditorImportKind::Model);return true;}
+    if(key==widgetId(EditorWidget::ImportEnvironment)) {requestImport(EditorImportKind::Environment);return true;}
+    if(key==widgetId(EditorWidget::ImportTexture)) {requestImport(EditorImportKind::Texture);return true;}
     if(key==widgetId(EditorWidget::AssetInstantiate)) {
       const auto *record=assets_.findByPath(state_.selectedFile);
       if(record && record->type==resources::AssetType::Prefab) {
@@ -3024,19 +3021,19 @@ bool EditorSession::handlePointerNow(const UiPointerEvent &event) {
   if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportFolder)) {
     // Pasta inteira: o shell lista a pasta, e só os arquivos que o glTF
     // referencia são copiados para o projeto.
-    state_.folderImportRequested=true;state_.creationMenu=false;state_.codeFiles=false;
+    requestImport(EditorImportKind::Folder);
     state_.status="Escolha a pasta do modelo (.gltf com .bin e texturas)";
     return true;
   }
   // Importar universal (menu da barra superior): os mesmos pedidos que os
   // painéis levantam, de qualquer espaço de trabalho.
-  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::LibraryImport)) {state_.libraryImportRequested=true;return true;}
-  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportTexture)) {state_.textureImportRequested=true;state_.codeFiles=false;return true;}
-  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportEnvironment)) {state_.environmentImportRequested=true;state_.codeFiles=false;return true;}
+  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::LibraryImport)) {requestImport(EditorImportKind::Library);return true;}
+  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportTexture)) {requestImport(EditorImportKind::Texture);return true;}
+  if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportEnvironment)) {requestImport(EditorImportKind::Environment);return true;}
   if(routing.tapped && routing.widgetId==widgetId(EditorWidget::ImportModel)) {
     // O editor não conhece Android nem o seletor de arquivos: levanta o pedido
     // e quem tem o sistema na mão abre o diálogo e devolve os bytes.
-    state_.modelImportRequested=true;state_.creationMenu=false;
+    requestImport(EditorImportKind::Model);
     state_.status="Escolha GLB ou FBX estático; revise a receita e as perdas antes de importar.";
     return true;
   }

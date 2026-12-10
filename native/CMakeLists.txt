@@ -552,6 +552,7 @@ add_library(aether_assets STATIC
   resources/gltf_package.cpp
   resources/gltf_folder_source.cpp
   resources/import_cache.cpp
+  resources/source_stamp.cpp
   resources/import_report.cpp
   resources/texture_budget.cpp
   resources/import_profile.cpp
@@ -671,6 +672,7 @@ add_library(aether_editor STATIC
   editor/editor_widgets.cpp
   editor/editor_gui_tree.cpp
   editor/editor_session.cpp
+  editor/project_source_reopen.cpp
   editor/editor_session_actions.cpp
   editor/editor_session_internal.cpp
   editor/editor_session_code.cpp
@@ -805,6 +807,7 @@ add_library(aether_rhi STATIC
   rhi/memory_allocator.cpp
   rhi/memory_budget.cpp
   rhi/pipeline_cache.cpp
+  rhi/pipeline_cache_file.cpp
   rhi/resource.cpp
   rhi/resource_desc.cpp
   rhi/render_graph_vulkan.cpp
@@ -874,6 +877,15 @@ if(NOT ANDROID)
     # aether_rhi repetido antes do loader: o ld do GNU (MinGW) resolve arquivos
     # em uma passada e só aether_render/aether_rhi chamam vk*.
     target_link_libraries(astra_desktop PRIVATE aether_render aether_rhi ${AETHER_VULKAN_LIBRARY})
+    # Testes que precisam de um VkDevice real (upload em lote, cache de
+    # pipeline): lavapipe no Linux, a GPU no Windows. Fora do aether_tests para
+    # que ele continue rodando em máquinas sem Vulkan.
+    add_executable(aether_gpu_tests
+      ../tests/native/gpu_main.cpp
+      ../tests/native/test_vulkan_device.cpp
+    )
+    target_include_directories(aether_gpu_tests PRIVATE ../tests/native)
+    target_link_libraries(aether_gpu_tests PRIVATE aether_rhi ${AETHER_VULKAN_LIBRARY})
     if(WIN32)
       target_compile_definitions(astra_desktop PRIVATE VK_USE_PLATFORM_WIN32_KHR UNICODE _UNICODE)
       target_link_libraries(astra_desktop PRIVATE user32)
@@ -1106,6 +1118,8 @@ if(NOT ANDROID)
     ../tests/native/test_play_scenes.cpp
     ../tests/native/test_editor_map_scene.cpp
     ../tests/native/test_frame_memory.cpp
+    ../tests/native/test_vulkan_base.cpp
+    ../tests/native/test_project_source_reopen.cpp
     # Conta new/delete por thread: orçamento de heap por quadro nos testes.
     platform/heap_counter.cpp
     ../tests/native/test_highlevel_example_games.cpp
