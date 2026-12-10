@@ -15,6 +15,13 @@ bool reducible(const renderer::AuthoringTexture &texture, u32 minimumDimension) 
 }
 } // namespace
 
+// O GCC 16 acusa -Wmaybe-uninitialized dentro do destrutor de std::string
+// da libstdc++ quando `working` libera a textura anterior (shared_ptr). Falso
+// positivo: o objeto foi construído por make_shared. Só o GCC, só esta função.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 TextureBudgetReport applyTextureBudget(std::vector<renderer::SharedAuthoringTexture> &textures, u64 budgetBytes,
                                        u32 minimumDimension) {
   TextureBudgetReport report;
@@ -85,4 +92,7 @@ TextureBudgetReport applyTextureBudget(std::vector<renderer::SharedAuthoringText
   }
   return report;
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 } // namespace ae::resources

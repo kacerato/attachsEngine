@@ -1357,7 +1357,14 @@ struct Importer {
             if (!std::isfinite(weight) || weight <= 0) continue;
             influence[count++] = {weight, joint};
           }
-        std::sort(influence, influence + count, [](const auto &a, const auto &b) { return a.first > b.first; });
+        // Inserção por peso decrescente: no máximo 8 influências (2 conjuntos x 4).
+        // O std::sort dava falso positivo de -Warray-bounds no GCC (15.2 no CI, 16.1 local).
+        for (u32 i = 1; i < count; ++i) {
+          const auto item = influence[i];
+          u32 j = i;
+          for (; j > 0 && item.first > influence[j - 1].first; --j) influence[j] = influence[j - 1];
+          influence[j] = item;
+        }
         count = std::min(count, 4u);
         float total = 0;
         for (u32 k = 0; k < count; ++k) total += influence[k].first;
