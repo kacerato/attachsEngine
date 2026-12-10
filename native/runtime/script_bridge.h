@@ -127,6 +127,7 @@ public:
   void setActiveScene(std::string name) {activeScene_=std::move(name);}
   const std::string &activeScene() const noexcept {return activeScene_;}
   // Troca de cena pedida por script: entregue uma vez a quem conduz o Play.
+  bool hasSceneRequest() const noexcept {return sceneRequest_.pending;}
   bool takeSceneRequest(SceneGraph &graph,std::string &name) {
     if(!sceneRequest_.pending) return false;
     graph=std::move(sceneRequest_.graph);name=std::move(sceneRequest_.name);sceneRequest_={};return true;

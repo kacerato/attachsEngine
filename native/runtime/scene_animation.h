@@ -164,6 +164,11 @@ public:
 private:
   struct CapturedLayer {ObjectId owner;u64 instance;u32 layer;std::shared_ptr<LayerPose> pose;};
   std::vector<CapturedLayer> layerPoses_;
+  // Poses de camada de quadros anteriores, para reuso quando ninguém mais as
+  // segura (use_count()==1): o quadro não cria um LayerPose novo por camada.
+  std::vector<std::shared_ptr<LayerPose>> spareLayerPoses_;
+  void retireLayerPoses();
+  std::shared_ptr<LayerPose> takeLayerPose();
   struct State {
     resources::AssetGuid clip;
     bool enabled = false;

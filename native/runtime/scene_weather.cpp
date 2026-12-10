@@ -1,4 +1,5 @@
 #include "runtime/scene_weather.h"
+#include "core/scratch_vector.h"
 #include "runtime/transform_math.h"
 #include "scene/environment.h"
 #include "scene/particle_system.h"
@@ -278,7 +279,7 @@ SceneWeather::Report SceneWeather::advance(SceneGraph &graph, double seconds, fl
                                            const WeatherCamera *camera,
                                            const std::function<bool(ObjectId, const Transform &)> &writeTransform) {
   Report report;
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   for (auto &[key, state] : states_) state.initialized = state.initialized && graph.exists(key.first);
   for (ObjectId id : ids) {

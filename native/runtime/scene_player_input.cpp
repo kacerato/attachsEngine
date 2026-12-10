@@ -1,4 +1,5 @@
 #include "runtime/scene_player_input.h"
+#include "core/scratch_vector.h"
 
 #include "scene/player_input.h"
 
@@ -9,7 +10,7 @@ namespace ae::runtime {
 u32 emitPlayerInputEvents(GameWorld &world,const InputService &input,ComponentEventQueue &events) {
   if(!world.running()) return 0;
   const auto &actions=input.map().actions();
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   world.graph().collectSubtree(world.graph().root(),ids);
   u32 emitted=0;
   for(const ObjectId id:ids) {

@@ -1,4 +1,5 @@
 #include "runtime/scene_particles.h"
+#include "core/scratch_vector.h"
 
 #include "core/job_system.h"
 #include "runtime/scene_lights.h"
@@ -66,7 +67,7 @@ void SceneParticles::reconcile(const SceneGraph &graph) {
   if (knownRevision_ == graph.revision()) return;
   knownRevision_ = graph.revision();
   for (auto &[key, entry] : entries_) entry.seen = false;
-  std::vector<ObjectId> objects;
+  ScratchVector<ObjectId> objectsScratch; auto &objects=*objectsScratch;
   graph.collectSubtree(graph.root(), objects);
   for (const auto id : objects) {
     const auto *object = graph.find(id);

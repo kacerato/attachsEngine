@@ -1,4 +1,5 @@
 #include "runtime/scene_probes.h"
+#include "core/scratch_vector.h"
 #include "runtime/transform_math.h"
 #include "scene/light_probe_group.h"
 #include "scene/reflection_probe.h"
@@ -16,7 +17,7 @@ bool activeInHierarchy(const SceneGraph &graph, const SceneObject *object) {
 
 bool collectSceneReflectionProbes(const SceneGraph &graph, std::vector<renderer::SceneReflectionProbe> &out) {
   out.clear();
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   for (auto id : ids) {
     const auto *object = graph.find(id);
@@ -58,7 +59,7 @@ bool collectSceneReflectionProbes(const SceneGraph &graph, std::vector<renderer:
 
 bool collectSceneLightProbeGroups(const SceneGraph &graph, std::vector<SceneLightProbeGroup> &out) {
   out.clear();
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   for (auto id : ids) {
     const auto *object = graph.find(id);

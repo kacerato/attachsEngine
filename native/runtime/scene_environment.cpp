@@ -1,4 +1,5 @@
 #include "runtime/scene_environment.h"
+#include "core/scratch_vector.h"
 #include "renderer/normal_matrix.h"
 #include "runtime/transform_math.h"
 #include "scene/environment.h"
@@ -9,7 +10,7 @@ namespace ae::runtime {
 bool collectSceneEnvironmentVolumes(const SceneGraph &graph,
                                     std::vector<renderer::SceneEnvironmentVolume> &out,
                                     std::span<const resources::EnvironmentProfile> profiles) {
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   std::vector<renderer::SceneEnvironmentVolume> candidate;
   for (ObjectId id : ids) {

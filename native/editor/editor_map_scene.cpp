@@ -1,4 +1,5 @@
 #include "editor/editor_water_body_component.h"
+#include "core/scratch_vector.h"
 #include "editor/editor_route_component.h"
 #include "editor/editor_map_scene.h"
 #include "renderer/water_authoring_geometry.h"
@@ -511,6 +512,28 @@ bool EditorMapScene::setAuthoredAnimations(std::vector<std::shared_ptr<const run
   authoredAnimationSources_=std::move(animations);authoredClipIndex_=std::move(index);return true;
 }
 
+namespace {
+// Paletas e pesos de pose saem daqui todo quadro, por corpo animado. Quem os
+// recebe (desenho publicado, renderer) guarda shared_ptr<const> até o quadro
+// seguinte; um buffer só volta a ser escrito quando o pool é o último dono
+// (use_count()==1), então nenhum consumidor vê o conteúdo mudar. Em regime,
+// cada corpo alterna entre poucos buffers sem tocar o heap.
+std::shared_ptr<std::vector<float>> recycledPoseBuffer() {
+  thread_local std::vector<std::shared_ptr<std::vector<float>>> pool;
+  thread_local usize cursor=0;
+  const usize count=pool.size();
+  for(usize step=0;step<count;++step) {
+    auto &candidate=pool[(cursor+step)%count];
+    if(candidate.use_count()==1) {cursor=(cursor+step+1)%count;return candidate;}
+  }
+  // Teto: sem buffer livre num pool já grande, não retém mais (o excedente
+  // vira alocação comum e some com o último dono).
+  auto created=std::make_shared<std::vector<float>>();
+  if(count<4096) pool.push_back(created);
+  return created;
+}
+} // namespace
+
 bool EditorMapScene::deformedPose(const runtime::SceneGraph &document,const scene::SkinnedMesh &mesh,u32 assetIndex,
                                   const float drawModel[16],DeformedPose &out) const {
   out={};
@@ -520,8 +543,8 @@ bool EditorMapScene::deformedPose(const runtime::SceneGraph &document,const scen
   float localRadius=source_[assetIndex].boundsRadius;
   if(const auto *skin=deform->skin.get()) {
     const usize joints=skin->joints.size();
-    std::vector<float> worlds(joints*16);
-    std::vector<u8> missing(joints,0);
+    ScratchVector<float> worldsScratch;auto &worlds=*worldsScratch;worlds.resize(joints*16);
+    ScratchVector<u8> missingScratch;auto &missing=*missingScratch;missing.assign(joints,0);
     for(usize j=0;j<joints;++j) {
       const u64 bone=j<mesh.bones.size()?mesh.bones[j]:0;
       if(!bone || !editorWorldMatrix(document,static_cast<EditorEntityId>(bone),worlds.data()+j*16)) {
@@ -530,7 +553,7 @@ bool EditorMapScene::deformedPose(const runtime::SceneGraph &document,const scen
         missing[j]=1;++out.missingBones;
       }
     }
-    auto palette=std::make_shared<std::vector<float>>();
+    auto palette=recycledPoseBuffer();
     if(!resources::computeSkinPalette(*skin,drawModel,worlds,*palette)) return false;
     // Osso ausente = pose de bind: o vértice fica onde o arquivo o pôs.
     for(usize j=0;j<joints;++j) if(missing[j]) {
@@ -541,7 +564,7 @@ bool EditorMapScene::deformedPose(const runtime::SceneGraph &document,const scen
     out.palette=std::move(palette);
   }
   if(const auto *morph=deform->morph.get()) {
-    auto weights=std::make_shared<std::vector<float>>(morph->targetCount,0.0f);
+    auto weights=recycledPoseBuffer();weights->assign(morph->targetCount,0.0f);
     for(u32 t=0;t<morph->targetCount && t<mesh.blendShapeWeights.size();++t) (*weights)[t]=mesh.blendShapeWeights[t]/100.0f;
     localRadius+=resources::morphBoundsExpansion(*morph,*weights);
     out.weights=std::move(weights);
@@ -621,14 +644,23 @@ bool EditorMapScene::deformedPickMesh(const runtime::SceneGraph &document,Editor
 }
 
 bool EditorMapScene::extract(const runtime::SceneGraph &document, std::vector<EditorMapUpdate> &out) const {
-  std::vector<EditorMapUpdate> prepared(source_.size());
+  // Roda a cada quadro de Play. Rascunhos por thread trocados com `out`: com o
+  // mesmo `out` de um quadro para o outro (android_main: shell.authoredDraws),
+  // os dois buffers se alternam e o regime não toca o heap. Antes, ~790 KiB
+  // por quadro no mapa dirt_road (1029 desenhos) iam e voltavam do mmap.
+  // Continua transacional: `out` só muda no sucesso.
+  thread_local std::vector<EditorMapUpdate> prepared;
+  thread_local std::vector<EditorEntityId> ids;
+  thread_local std::vector<bool> seen;
+  prepared.clear();
+  prepared.resize(source_.size());
   for(u32 i=0;i<source_.size();++i) {
     prepared[i].sourceDrawIndex=i;prepared[i].pose.drawIndex=i;prepared[i].pose.draw=source_[i];prepared[i].visible=false;
     const float tint[4]{1,1,1,1};
     if(!renderer::buildGpuMeshInstance(source_[i].model,tint,&prepared[i].pose.instance)) return false;
   }
-  std::vector<EditorEntityId> ids;document.collectSubtree(document.root(),ids);
-  std::vector<bool> seen(source_.size());
+  document.collectSubtree(document.root(),ids);
+  seen.assign(source_.size(),false);
   for(auto id:ids) {
     const auto *entity=document.find(id);
     if(!entity || !meshAsset(*entity)) continue;
@@ -702,7 +734,8 @@ bool EditorMapScene::extract(const runtime::SceneGraph &document, std::vector<Ed
       if(route) update.route=std::make_shared<const renderer::WaterRoute>(waterRoute(*entity));
     }
   }
-  out=std::move(prepared);
+  out.swap(prepared);
+  prepared.clear(); // solta paletas/rotas do quadro anterior, guarda a capacidade
   return true;
 }
 

@@ -1,4 +1,5 @@
 #include "resources/skeletal_animation.h"
+#include "core/scratch_vector.h"
 #include "core/rotation_math.h"
 
 #include <algorithm>
@@ -424,7 +425,11 @@ bool computeSkinPalette(const SkinDefinition &skin, const float drawModel[16],
     return false;
   float inverseModel[16];
   if (!invert(drawModel, inverseModel)) return false;
-  std::vector<float> result(joints * 16);
+  // Roda por corpo animado a cada quadro: calcula num rascunho e copia para a
+  // capacidade que `palette` já tem (transacional sem alocar em regime).
+  ScratchVector<float> scratch;
+  auto &result = *scratch;
+  result.resize(joints * 16);
   for (usize j = 0; j < joints; ++j) {
     float relative[16];
     multiply(inverseModel, jointWorlds.data() + j * 16, relative);
@@ -432,7 +437,7 @@ bool computeSkinPalette(const SkinDefinition &skin, const float drawModel[16],
     for (u32 i = 0; i < 16; ++i)
       if (!std::isfinite(result[j * 16 + i])) return false;
   }
-  palette = std::move(result);
+  palette.assign(result.begin(), result.end());
   return true;
 }
 

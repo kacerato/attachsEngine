@@ -437,6 +437,7 @@ public:
   }
   void setActiveScene(std::string name) {scripts_.setActiveScene(std::move(name));}
   const std::string &activeScene() const noexcept {return scripts_.activeScene();}
+  bool hasSceneRequest() const noexcept {return scripts_.hasSceneRequest();}
   bool takeSceneRequest(runtime::SceneGraph &graph,std::string &name) {return scripts_.takeSceneRequest(graph,name);}
   const runtime::ComponentEventQueue &events() const noexcept {return events_;}
   const runtime::ScenePhysicsConnections &physicsConnections() const noexcept {return physicsConnections_;}

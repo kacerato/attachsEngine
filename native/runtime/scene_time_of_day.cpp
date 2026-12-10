@@ -1,4 +1,5 @@
 #include "runtime/scene_time_of_day.h"
+#include "core/scratch_vector.h"
 #include "renderer/time_of_day.h"
 #include "runtime/transform_math.h"
 #include "scene/light.h"
@@ -65,7 +66,7 @@ bool directionalLight(const SceneGraph &graph, ObjectId id) {
 
 u32 applyTimeOfDay(const SceneGraph &graph, double sceneSeconds,
                    const std::function<bool(ObjectId, const Transform &)> &write) {
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   u32 rotated = 0;
   for (ObjectId id : ids) {
@@ -95,7 +96,7 @@ SceneTimeOfDayClock::Entry &SceneTimeOfDayClock::entry(ObjectId object, u64 inst
 
 u32 SceneTimeOfDayClock::advance(GameWorld &world, double elapsed, ComponentEventQueue *events) {
   if (!world.running() || !std::isfinite(elapsed) || elapsed < 0) return 0;
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   world.graph().collectSubtree(world.graph().root(), ids);
   u32 advanced = 0;
   const auto elevationAt = [](const scene::TimeOfDay &time, float hour) {

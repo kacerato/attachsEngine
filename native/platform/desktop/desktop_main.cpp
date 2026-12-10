@@ -17,6 +17,7 @@
 
 #include "platform/asset_source.h"
 #include "platform/desktop/desktop_window.h"
+#include "platform/heap_counter.h"
 #include "platform/log.h"
 #include "platform/managed_functions.h"
 #include "render/instanced_renderer.h"
@@ -64,6 +65,7 @@ struct Options {
   bool hasCamera = false;  // --camera x,y,z,yaw,pitch: pose fixa para A/B
   platform::FreeCameraState camera{};
   bool orbit = false; // câmera gira devagar: evita medir só uma pose parada
+  u32 heapTrace = 0;  // --heap-trace N: top N locais que alocam no drawFrame
 };
 
 bool parseOptions(int argc, char **argv, Options &options) {
@@ -95,6 +97,7 @@ bool parseOptions(int argc, char **argv, Options &options) {
     else if (arg == "--warmup") options.warmup = static_cast<u32>(std::atoi(value("--warmup")));
     else if (arg == "--report") options.report = value("--report");
     else if (arg == "--orbit") options.orbit = true;
+    else if (arg == "--heap-trace") options.heapTrace = static_cast<u32>(std::atoi(value("--heap-trace")));
     else if (arg == "--screenshot") options.screenshot = value("--screenshot");
     else if (arg == "--gameplay-camera") options.gameplayCamera = true;
     else if (arg == "--camera") {
@@ -283,9 +286,14 @@ public:
       previous = now;
       const float time = std::chrono::duration<float>(now - start).count();
       updateCamera(static_cast<float>(intervalMs / 1000.0));
+      const bool measured = frame + 1 > options_.warmup;
+      if (options_.heapTrace != 0) platform::heap::setTracing(measured);
+      const auto heapBefore = platform::heap::snapshot();
       const auto cpuStart = Clock::now();
       const rhi::SwapchainStatus status = renderer_.drawFrame(time, camera_);
       const double cpuMs = std::chrono::duration<double, std::milli>(Clock::now() - cpuStart).count();
+      const auto heapAfter = platform::heap::snapshot();
+      if (options_.heapTrace != 0) platform::heap::setTracing(false);
       if (status == rhi::SwapchainStatus::OutOfDateMustRecreate ||
           status == rhi::SwapchainStatus::SurfaceLost) {
         if (!recreateSwapchain()) return 1;
@@ -296,6 +304,8 @@ public:
         const auto &timings = renderer_.lastFrameTimings();
         interval_.add(intervalMs);
         cpu_.add(cpuMs);
+        heapAllocs_.add(static_cast<double>(heapAfter.allocations - heapBefore.allocations));
+        heapBytes_.add(static_cast<double>(heapAfter.bytes - heapBefore.bytes));
         if (timings.gpuFrameMs > 0.0) gpu_.add(timings.gpuFrameMs);
         for (u32 pass = 0; pass < GpuPassClassCount; ++pass) passSum_[pass] += timings.gpuPassMs[pass];
         ++passSamples_;
@@ -314,6 +324,7 @@ public:
     }
     vkDeviceWaitIdle(device_.handle());
     printSummary();
+    if (options_.heapTrace != 0) platform::heap::printTopSites(options_.heapTrace, heapAllocs_.values.size());
     if (!options_.screenshot.empty() && !captureLastImage(options_.screenshot)) return 1;
     return writeReport() ? 0 : 1;
   }
@@ -437,6 +448,10 @@ public:
                 interval_.mean() > 0 ? 1000.0 / interval_.mean() : 0.0);
     std::printf("cpu drawFrame media=%.3f p95=%.3f ms | gpu media=%.3f p95=%.3f ms\n", cpu_.mean(),
                 cpu_.percentile(0.95), gpu_.mean(), gpu_.percentile(0.95));
+    std::printf("heap no drawFrame: media=%.1f max=%.0f alocacoes/quadro, %.0f B/quadro\n", heapAllocs_.mean(),
+                heapAllocs_.percentile(1.0), heapBytes_.mean());
+    std::printf("heap do processo: %llu alocacoes no total\n",
+                static_cast<unsigned long long>(platform::heap::snapshot().allocations));
     for (u32 pass = 0; pass < GpuPassClassCount; ++pass) {
       const double mean = passSamples_ ? passSum_[pass] / passSamples_ : 0.0;
       if (mean > 0.0005) std::printf("  %-16s %.3f ms\n", GpuPassClassLabels[pass], mean);
@@ -467,6 +482,8 @@ public:
     series("interval_ms", interval_, true);
     series("cpu_draw_frame_ms", cpu_, true);
     series("gpu_frame_ms", gpu_, true);
+    series("heap_allocations_per_frame", heapAllocs_, true);
+    series("heap_bytes_per_frame", heapBytes_, true);
     std::fprintf(file, "  \"gpu_pass_mean_ms\": {");
     for (u32 pass = 0; pass < GpuPassClassCount; ++pass)
       std::fprintf(file, "%s\"%s\": %.4f", pass ? ", " : "", GpuPassClassMetricNames[pass],
@@ -502,7 +519,7 @@ private:
   bool cameraReady_ = false;
   bool quit_ = false;
   std::string gpuName_;
-  Series interval_, cpu_, gpu_;
+  Series interval_, cpu_, gpu_, heapAllocs_, heapBytes_;
   double passSum_[GpuPassClassCount]{};
   u32 passSamples_ = 0;
 };
@@ -516,7 +533,8 @@ int main(int argc, char **argv) {
                  "uso: astra_desktop --assets <pasta> [--scene dirt_road|ocean|empty] [--width N --height N]\n"
                  "       [--headless] [--present fifo|mailbox|immediate] [--target-hz 120]\n"
                  "       [--preset auto|c|b|a|s] [--scale F] [--drs on|off] [--frames N --warmup N]\n"
-                 "       [--orbit] [--report arquivo.json] [--screenshot quadro.ppm] [--shadow-d16 on|off]\n");
+                 "       [--orbit] [--report arquivo.json] [--screenshot quadro.ppm] [--shadow-d16 on|off]\n"
+                 "       [--heap-trace N]\n");
     return 2;
   }
   DesktopShell shell(options);

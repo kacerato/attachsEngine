@@ -1,4 +1,5 @@
 #include "runtime/animation_clip_events.h"
+#include "core/scratch_vector.h"
 #include "runtime/scene_animation.h"
 #include "resources/animation_composition.h"
 #include "resources/animation_binding_path.h"
@@ -447,7 +448,7 @@ void SceneAnimator::begin(SceneGraph &graph, const AnimationLibrary &library) {
 
 void SceneAnimator::reset() {
   eventWorld_=nullptr;events_=nullptr;suppressedCues_=0;
-  layerPoses_.clear();
+  layerPoses_.clear();spareLayerPoses_.clear(); // fim do Play: devolve a memória
   propertyMixer_.reset();
   driverGui_={};driverParameter_={};propertyPublication_={};
   graph_ = nullptr;
@@ -715,6 +716,24 @@ bool SceneAnimator::clipAt(ObjectId owner, u64 instance, u32 index, resources::A
   return true;
 }
 
+void SceneAnimator::retireLayerPoses() {
+  for(auto &entry:layerPoses_)
+    if(entry.pose && spareLayerPoses_.size()<256) spareLayerPoses_.push_back(std::move(entry.pose));
+  layerPoses_.clear();
+}
+
+std::shared_ptr<SceneAnimator::LayerPose> SceneAnimator::takeLayerPose() {
+  for(usize i=0;i<spareLayerPoses_.size();++i) {
+    if(spareLayerPoses_[i].use_count()!=1) continue; // alguém ainda lê a pose antiga
+    auto pose=std::move(spareLayerPoses_[i]);
+    spareLayerPoses_[i]=std::move(spareLayerPoses_.back());
+    spareLayerPoses_.pop_back();
+    pose->channels.clear();pose->properties.clear(); // capacidade fica
+    return pose;
+  }
+  return std::make_shared<LayerPose>();
+}
+
 std::shared_ptr<const SceneAnimator::LayerPose> SceneAnimator::layerPose(ObjectId owner,u64 instance,u32 layer) const {
   for(const auto &entry:layerPoses_) if(entry.owner==owner&&entry.instance==instance&&entry.layer==layer) return entry.pose;
   return {};
@@ -729,7 +748,7 @@ bool SceneAnimator::advance(float delta, const std::function<bool(ObjectId)> &wr
   compositionDiagnostic_.clear();
   if (!graph_ || !library_ || !std::isfinite(delta) || delta < 0) return graph_ == nullptr;
   auto &graph = *graph_;
-  layerPoses_.clear();
+  retireLayerPoses();
   if (!scratch_) scratch_ = std::make_shared<AdvanceScratch>();
   auto &scratch = *scratch_;
   ++frame_;
@@ -945,10 +964,16 @@ bool SceneAnimator::advance(float delta, const std::function<bool(ObjectId)> &wr
   }
 
   // Active layer markers also reach this path when a state has no clip.
-  std::unordered_set<u64> activeLayers;
-  for(const auto &sample:external_) if(graph.exists(sample.owner)) {
-    activeLayers.insert((u64(sample.owner)<<32)|sample.layer);
-  }
+  // Vetor ordenado emprestado, não unordered_set: o conjunto era refeito a cada
+  // quadro e alocava um nó por (dono, camada) ativa.
+  ScratchVector<u64> activeLayerKeys;
+  auto &activeLayerList=*activeLayerKeys;
+  for(const auto &sample:external_) if(graph.exists(sample.owner)) activeLayerList.push_back((u64(sample.owner)<<32)|sample.layer);
+  std::sort(activeLayerList.begin(),activeLayerList.end());
+  struct {
+    const std::vector<u64> *keys;
+    bool contains(u64 key) const {return std::binary_search(keys->begin(),keys->end(),key);}
+  } activeLayers{&activeLayerList};
   auto &nextBindings = scratch.nextBindings;
   nextBindings.clear();
   scratch.bindingSeen.clear(externalBindings_.size());
@@ -979,7 +1004,7 @@ bool SceneAnimator::advance(float delta, const std::function<bool(ObjectId)> &wr
     SmallVector<std::pair<const LayerPose *, bool>, 4> emitted;
     for(const auto &seed:property.list) if(seed.sourceOwner!=kInvalidObject&&seed.coverage>0) {
       auto found=std::find_if(layerPoses_.begin(),layerPoses_.end(),[&](const CapturedLayer &e){return e.owner==seed.sourceOwner&&e.instance==seed.sourceInstance&&e.layer==seed.layer;});
-      if(found==layerPoses_.end()) {layerPoses_.push_back({seed.sourceOwner,seed.sourceInstance,seed.layer,std::make_shared<LayerPose>()});found=std::prev(layerPoses_.end());}
+      if(found==layerPoses_.end()) {layerPoses_.push_back({seed.sourceOwner,seed.sourceInstance,seed.layer,takeLayerPose()});found=std::prev(layerPoses_.end());}
       auto &channels=found->pose->channels;
       const LayerPose *capturedPose=found->pose.get();
       if(std::any_of(emitted.begin(),emitted.end(),[&](const auto &e){return e.first==capturedPose&&e.second==seed.additive;})) continue;
@@ -1389,8 +1414,18 @@ bool SceneAnimator::advance(float delta, const std::function<bool(ObjectId)> &wr
   // O misturador limpa seu erro; diagnosticos TRS ja reportados neste quadro
   // (referencia aditiva parcial, canal invalido) nao podem ser apagados.
   std::string typedError;
-  if(!propertyMixer_.apply(graph,typedProperties,typedError,[&](auto &writes,const auto &baselines,std::string &error) {
-    return evaluateAnimationDriverRequests(graph,driverRequests,driverGui_,driverParameter_,writes,baselines,driven,error);
+  // Uma captura de ponteiro cabe no buffer interno do std::function (libc++,
+  // libstdc++, MSVC); as quatro referências de antes não cabiam e o quadro
+  // alocava a captura em todo advance.
+  struct DriverContext {
+    SceneGraph &graph;
+    std::vector<AnimationDriverRequest> &requests;
+    std::vector<AnimationPropertyContribution> &driven;
+    SceneAnimator &self;
+  } driverContext{graph,driverRequests,driven,*this};
+  if(!propertyMixer_.apply(graph,typedProperties,typedError,[context=&driverContext](auto &writes,const auto &baselines,std::string &error) {
+    return evaluateAnimationDriverRequests(context->graph,context->requests,context->self.driverGui_,context->self.driverParameter_,
+                                           writes,baselines,context->driven,error);
   })) {compositionDiagnostic_=typedError;return false;}
   for(const auto &driver:driven)std::erase_if(typedProperties,[&](const auto &property) {
     return property.sourceOwner==driver.sourceOwner&&property.sourceInstance==driver.sourceInstance&&property.layer==driver.layer&&
@@ -1400,7 +1435,7 @@ bool SceneAnimator::advance(float delta, const std::function<bool(ObjectId)> &wr
   if(propertyPublication_&&!typedProperties.empty())propertyPublication_(typedProperties);
   for(const auto &property:typedProperties)if(property.sourceOwner!=kInvalidObject&&property.coverage>0) {
     auto found=std::find_if(layerPoses_.begin(),layerPoses_.end(),[&](const auto &entry){return entry.owner==property.sourceOwner&&entry.instance==property.sourceInstance&&entry.layer==property.layer;});
-    if(found==layerPoses_.end()){layerPoses_.push_back({property.sourceOwner,property.sourceInstance,property.layer,std::make_shared<LayerPose>()});found=std::prev(layerPoses_.end());}
+    if(found==layerPoses_.end()){layerPoses_.push_back({property.sourceOwner,property.sourceInstance,property.layer,takeLayerPose()});found=std::prev(layerPoses_.end());}
     found->pose->properties.push_back(property);
   }
 

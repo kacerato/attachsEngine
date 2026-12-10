@@ -1,4 +1,5 @@
 #include "runtime/scene_gui.h"
+#include "core/scratch_vector.h"
 #include <algorithm>
 #include <cstring>
 
@@ -40,7 +41,7 @@ bool SceneGui::reconcile(GameWorld &world) {
   if(graphRevision_==graph.revision())return diagnostic_.empty();
   graphRevision_=graph.revision();diagnostic_.clear();
   std::vector<std::pair<ObjectId,u64>> alive;
-  std::vector<ObjectId> objects;graph.collectSubtree(graph.root(),objects);
+  ScratchVector<ObjectId> objectsScratch; auto &objects=*objectsScratch;graph.collectSubtree(graph.root(),objects);
   for(auto object:objects){const auto *node=graph.find(object);for(u32 slot=0;slot<node->components.size();++slot) {const auto *value=node->components.at(slot);
     if(value->type().id!=scene::UiCanvas::descriptor.id)continue;
     const auto &c=static_cast<const scene::UiCanvas&>(*value);ComponentHandle owner{world.handle(object),c.instanceId()};

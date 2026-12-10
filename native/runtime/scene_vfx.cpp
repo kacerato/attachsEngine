@@ -1,4 +1,5 @@
 #include "runtime/scene_vfx.h"
+#include "core/scratch_vector.h"
 
 #include "core/rotation_math.h"
 #include "runtime/transform_math.h"
@@ -139,7 +140,7 @@ ObjectHandle SceneVfx::spawn(GameWorld &world, resources::AssetGuid asset, const
 bool SceneVfx::advance(GameWorld &world, const ScenePhysics &physics, SceneParticles &particles, SceneAudio &audio, float elapsed) {
   report_.projectiles = report_.lasers = report_.sounds = report_.followers = 0;
   const auto &graph = world.graph();
-  std::vector<ObjectId> objects;
+  ScratchVector<ObjectId> objectsScratch; auto &objects=*objectsScratch;
   graph.collectSubtree(graph.root(), objects);
   std::set<Key> seenProjectiles, seenSounds;
   const float dt = std::isfinite(elapsed) && elapsed > 0 ? std::min(elapsed, 0.25f) : 0.0f;
@@ -246,7 +247,7 @@ bool SceneVfx::advance(GameWorld &world, const ScenePhysics &physics, SceneParti
             world.setWorldTransform(effect, pose);
           }
           // As partículas do impacto tocam só enquanto o raio acerta algo.
-          std::vector<ObjectId> subtree;
+          ScratchVector<ObjectId> subtreeScratch; auto &subtree=*subtreeScratch;
           graph.collectSubtree(effect.id, subtree);
           for (const auto member : subtree) {
             const auto *target = graph.find(member);

@@ -1,4 +1,5 @@
 #include "runtime/scene_root_motion.h"
+#include "core/scratch_vector.h"
 #include "runtime/scene_physics.h"
 #include "runtime/transform_math.h"
 #include "runtime/ik_solvers.h"
@@ -25,7 +26,7 @@ void rotateAroundY(float m[16],float degrees,const float pivot[3]) {
 bool SceneRootMotion::advance(GameWorld &world,float dt,ScenePhysics *physics) {
   diagnostics_.clear();reports_.clear();
   if(!world.running())return false;
-  std::vector<ObjectId> ids;world.graph().collectSubtree(world.graph().root(),ids);
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;world.graph().collectSubtree(world.graph().root(),ids);
   for(const auto owner:ids) {
     const auto *o=world.graph().find(owner);if(!o||!world.graph().activeInHierarchy(owner))continue;
     const auto *c=static_cast<const scene::RootMotion*>(o->components.find(scene::RootMotion::descriptor));

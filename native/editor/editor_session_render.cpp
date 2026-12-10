@@ -1,4 +1,6 @@
 #include "editor/editor_session.h"
+#include <optional>
+#include "core/scratch_vector.h"
 #include "runtime/scene_lines.h"
 
 namespace ae::editor {
@@ -238,7 +240,8 @@ bool EditorSession::lodSelectionChanged() const {
   // anterior; por isso o relógio real precisa reter a transição e o estado
   // "correndo" também conta como mudança. Copiar o relógio aqui descartava
   // o início, então a cena não era republicada nos quadros seguintes.
-  const auto next=runtime::lodObjectStates(graph,lodView(),&lodClock_,lastWallSeconds_);
+  ScratchVector<runtime::LodObjectState> nextScratch;auto &next=*nextScratch;
+  runtime::lodObjectStates(graph,lodView(),&lodClock_,lastWallSeconds_,next);
   return runtime::lodCrossFadeRunning(lodClock_,lastWallSeconds_)||next!=lodStates_;
 }
 
@@ -314,14 +317,16 @@ bool EditorSession::extractPlayMap(std::vector<renderer::MapDrawState> &out,
   // SceneManager.LoadScene (única): o mundo inteiro é trocado aqui, fora de
   // qualquer callback de script. O documento autoral continua intacto e volta
   // ao parar o Play, como as cenas carregadas em Play Mode na Unity.
-  runtime::SceneGraph next;std::string nextName;
-  if(playScene_.takeSceneRequest(next,nextName)) {
+  // Só monta o grafo de destino quando há pedido: um SceneGraph vazio aloca
+  // (mapa de ações, tabelas) e era construído em todo quadro de Play.
+  std::optional<runtime::SceneGraph> next;std::string nextName;
+  if(playScene_.hasSceneRequest() && playScene_.takeSceneRequest(next.emplace(),nextName)) {
     playScene_.stop();
     playScene_.configureGui(gui_.document());
     playScene_.setActiveScene(nextName);
     playScene_.animatorGraphs().setControllers(animatorControllers_);
     playScene_.navigation().setMeshes(navMeshes_);
-    if(!playScene_.start(next,mapScene_)) {
+    if(!playScene_.start(*next,mapScene_)) {
       state_.status="Troca de cena falhou: "+nextName+(playScene_.scriptDiagnostics().empty()?"":" · "+playScene_.scriptDiagnostics());
       reportProblem(EditorConsoleSeverity::Error,state_.status);
       return false;
@@ -395,7 +400,7 @@ void EditorSession::completeRenderingSettingsRequest(bool success) {
 }
 
 void EditorSession::applyLodGroups(const runtime::SceneGraph &graph,std::vector<renderer::MapDrawState> &draws) const {
-  lodStates_=runtime::lodObjectStates(graph,lodView(),&lodClock_,lastWallSeconds_);
+  runtime::lodObjectStates(graph,lodView(),&lodClock_,lastWallSeconds_,lodStates_);
   if(lodStates_.empty()) return;
   for(auto &draw:draws) {
     const auto found=std::lower_bound(lodStates_.begin(),lodStates_.end(),static_cast<runtime::ObjectId>(draw.objectId),

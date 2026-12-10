@@ -7,6 +7,7 @@
 // usa o resultado para marcar desenhos invisíveis e para escrever a cobertura
 // do cross-fade — a topologia não muda, então a publicação é a de poses.
 #include "runtime/scene_components.h"
+#include "core/scratch_vector.h"
 #include "runtime/transform_math.h"
 #include "scene/lod_group.h"
 
@@ -69,22 +70,28 @@ struct LodObjectState {
 // ou um grupo inativo não escondem nada. Um objeto comum a dois níveis fica
 // com o estado mais visível entre eles. `clock` é opcional: sem ele, a troca
 // animada é direta.
-inline std::vector<LodObjectState> lodObjectStates(const SceneGraph &graph, const LodView &view,
-                                                   LodCrossFadeClock *clock = nullptr, double now = 0) {
-  std::vector<ObjectId> ids;
+//
+// Roda a cada quadro publicado (editor e Play): preenche `out` reaproveitando a
+// capacidade. As contribuições vão para um vetor ordenado por (objeto, ordem de
+// chegada) em vez de um mapa de hash, que alocava um nó por objeto de LOD em
+// todo quadro; a regra de mescla é a mesma, aplicada na mesma ordem.
+inline void lodObjectStates(const SceneGraph &graph, const LodView &view, LodCrossFadeClock *clock, double now,
+                            std::vector<LodObjectState> &out) {
+  struct Contribution {
+    ObjectId object;
+    u32 order;
+    bool hidden;
+    float dither;
+  };
+  ScratchVector<ObjectId> idsScratch;
+  auto &ids = *idsScratch;
   graph.collectSubtree(graph.root(), ids);
-  std::unordered_map<ObjectId, LodObjectState> states;
-  std::unordered_set<ObjectId> alive;
-  // Mais visível vence: inteiro > com cobertura > escondido.
+  ScratchVector<Contribution> contributionsScratch;
+  auto &contributions = *contributionsScratch;
+  ScratchVector<ObjectId> aliveScratch;
+  auto &alive = *aliveScratch;
   const auto merge = [&](ObjectId member, bool hidden, float dither) {
-    auto [it, inserted] = states.try_emplace(member, LodObjectState{member, hidden, hidden ? 0 : dither});
-    if (inserted) return;
-    auto &current = it->second;
-    if (hidden) return;
-    if (current.hidden || dither == 0 || (current.dither != 0 && std::abs(dither) < std::abs(current.dither))) {
-      current.hidden = false;
-      current.dither = dither;
-    }
+    contributions.push_back({member, static_cast<u32>(contributions.size()), hidden, dither});
   };
   for (const auto id : ids) {
     const auto *object = graph.find(id);
@@ -93,7 +100,7 @@ inline std::vector<LodObjectState> lodObjectStates(const SceneGraph &graph, cons
     float relative = 0;
     u32 chosen = 0;
     if (!group || !lodGroupViewLevel(graph, id, view, relative, chosen)) continue;
-    alive.insert(id);
+    alive.push_back(id);
     // Par que está na tela: `shown` inteiro ou saindo, `next` entrando.
     u32 shown = chosen, next = group->levelCount;
     float factor = 0;
@@ -121,7 +128,8 @@ inline std::vector<LodObjectState> lodObjectStates(const SceneGraph &graph, cons
     for (u32 level = 0; level < group->levelCount; ++level) {
       const auto root = group->levels[level];
       if (!root || !referenceAccepts(graph, id, scene::lodGroupReferences[level], root, true)) continue;
-      std::vector<ObjectId> subtree;
+      ScratchVector<ObjectId> subtreeScratch;
+      auto &subtree = *subtreeScratch;
       graph.collectSubtree(static_cast<ObjectId>(root), subtree);
       const bool isShown = level == shown && shown < group->levelCount;
       const bool isNext = factor > 0 && level == next;
@@ -130,13 +138,36 @@ inline std::vector<LodObjectState> lodObjectStates(const SceneGraph &graph, cons
       for (const auto member : subtree) merge(member, !(isShown || isNext), dither);
     }
   }
-  if (clock)
+  if (clock) {
+    std::sort(alive.begin(), alive.end());
     for (auto it = clock->groups.begin(); it != clock->groups.end();)
-      it = alive.count(it->first) ? std::next(it) : clock->groups.erase(it);
+      it = std::binary_search(alive.begin(), alive.end(), it->first) ? std::next(it) : clock->groups.erase(it);
+  }
+  // Ordem de chegada dentro do objeto preservada: o resultado é o mesmo do
+  // try_emplace + mescla anterior. std::sort, não stable_sort (que aloca).
+  std::sort(contributions.begin(), contributions.end(), [](const Contribution &a, const Contribution &b) {
+    return a.object != b.object ? a.object < b.object : a.order < b.order;
+  });
+  out.clear();
+  for (const auto &c : contributions) {
+    if (out.empty() || out.back().object != c.object) {
+      out.push_back(LodObjectState{c.object, c.hidden, c.hidden ? 0 : c.dither});
+      continue;
+    }
+    // Mais visível vence: inteiro > com cobertura > escondido.
+    auto &current = out.back();
+    if (c.hidden) continue;
+    if (current.hidden || c.dither == 0 || (current.dither != 0 && std::abs(c.dither) < std::abs(current.dither))) {
+      current.hidden = false;
+      current.dither = c.dither;
+    }
+  }
+}
+
+inline std::vector<LodObjectState> lodObjectStates(const SceneGraph &graph, const LodView &view,
+                                                   LodCrossFadeClock *clock = nullptr, double now = 0) {
   std::vector<LodObjectState> result;
-  result.reserve(states.size());
-  for (const auto &[object, state] : states) result.push_back(state);
-  std::sort(result.begin(), result.end(), [](const auto &a, const auto &b) { return a.object < b.object; });
+  lodObjectStates(graph, view, clock, now, result);
   return result;
 }
 

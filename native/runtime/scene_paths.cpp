@@ -1,4 +1,5 @@
 #include "runtime/scene_paths.h"
+#include "core/scratch_vector.h"
 #include "scene/path.h"
 #include "scene/path_follow.h"
 #include "resources/curve3d_transform.h"
@@ -88,7 +89,7 @@ bool ScenePaths::advance(GameWorld &world,double seconds){
  diagnostics_.clear();
  if(revision_!=world.structuralRevision()){
   candidates_.clear();
-  std::vector<ObjectId> objects;
+  ScratchVector<ObjectId> objectsScratch;auto &objects=*objectsScratch;
   world.graph().collectSubtree(world.graph().root(),objects);
   for(auto id:objects){
    const auto *object=world.graph().find(id);
@@ -106,21 +107,31 @@ bool ScenePaths::advance(GameWorld &world,double seconds){
    else ++it;
   }
  }
- std::map<ObjectId,u32> states;
+ // Estado de visita por seguidor (0 novo, 1 visitando, 2 pronto, 3 falhou):
+ // lista ordenada emprestada em vez de std::map (um nó por seguidor por
+ // quadro), e lambda recursiva com `self` em vez de std::function, que alocava
+ // a captura a cada quadro. As referências de mark() são usadas na hora.
+ ScratchVector<std::pair<ObjectId,u32>> statesScratch;auto &states=*statesScratch;
+ const auto mark=[&](ObjectId object)->u32&{
+  auto it=std::lower_bound(states.begin(),states.end(),object,
+                           [](const std::pair<ObjectId,u32> &entry,ObjectId id){return entry.first<id;});
+  if(it==states.end()||it->first!=object)it=states.insert(it,{object,0u});
+  return it->second;
+ };
  u32 depth=0;
- std::function<bool(ObjectId)> visit=[&](ObjectId object){
-  if(states[object]==2)return true;
-  if(states[object]==3)return false;
+ const auto visit=[&](const auto &self,ObjectId object)->bool{
+  if(mark(object)==2)return true;
+  if(mark(object)==3)return false;
   auto fail=[&](Issue issue){
    diagnostics_.push_back({object,issue});
-   states[object]=3;
+   mark(object)=3;
    return false;
   };
-  if(states[object]==1)return fail(Issue::Cycle);
+  if(mark(object)==1)return fail(Issue::Cycle);
   if(depth>=256)return fail(Issue::DependencyLimit);
   const auto *owner=world.graph().find(object);
   const auto *component=owner?owner->components.find(scene::PathFollow::descriptor):nullptr;
-  if(!component){states[object]=2;return true;}
+  if(!component){mark(object)=2;return true;}
   const auto &c=static_cast<const scene::PathFollow&>(*component);
   auto &state=followers_[object];
   const bool changed=state.initialized&&(state.instance!=c.instanceId()||
@@ -129,8 +140,8 @@ bool ScenePaths::advance(GameWorld &world,double seconds){
   if(!state.initialized||changed){
    state={c.instanceId(),c.target,c.progressDistance,c.progressDistance,c.autoplay,true,retargeted};
   }
-  if(!c.enabled||!world.activeInHierarchy(world.handle(object))){states[object]=2;return true;}
-  states[object]=1;
+  if(!c.enabled||!world.activeInHierarchy(world.handle(object))){mark(object)=2;return true;}
+  mark(object)=1;
   ++depth;
   struct Depth {u32 &value;~Depth(){--value;}} guard{depth};
   const auto target=static_cast<ObjectId>(c.target);
@@ -139,12 +150,12 @@ bool ScenePaths::advance(GameWorld &world,double seconds){
    for(auto ancestor=id;ancestor;){
     const auto *value=world.graph().find(ancestor);
     if(!value)break;
-    if(value->components.find(scene::PathFollow::descriptor)&&!visit(ancestor))return false;
+    if(value->components.find(scene::PathFollow::descriptor)&&!self(self,ancestor))return false;
     ancestor=value->parent;
    }
    return true;
   };
-  if(!dependencies(owner->parent)||!dependencies(target)){states[object]=3;return false;}
+  if(!dependencies(owner->parent)||!dependencies(target)){mark(object)=3;return false;}
   if(world.authorityOf(world.handle(object))!=TransformAuthority::Free)return fail(Issue::Authority);
   if(competing(world.graph(),object))return fail(Issue::CompetingWriter);
   const auto *path=world.graph().find(target);
@@ -191,10 +202,10 @@ bool ScenePaths::advance(GameWorld &world,double seconds){
   }
   state.distance=distance;
   state.pendingReset=false;
-  states[object]=2;
+  mark(object)=2;
   return true;
  };
- for(auto id:candidates_)visit(id);
+ for(auto id:candidates_)visit(visit,id);
  return true;
 }
 }

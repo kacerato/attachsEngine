@@ -13,6 +13,9 @@
 #include "scene/script_behavior.h"
 #include "scene/skinned_mesh.h"
 #include "resources/import_cache.h"
+#include "platform/heap_counter.h"
+
+#include <cstdlib>
 
 #include <cmath>
 #include <fstream>
@@ -750,4 +753,48 @@ AE_TEST(animation_enabled_pauses_time_and_pose_then_resumes_without_restarting) 
   AE_EXPECT_TRUE(restored.read(saved,scene::Animation::descriptor.version) && !restored.enabled,"enabled persistido");
   std::stringstream legacy("- 1 1 1 0 1");
   AE_EXPECT_TRUE(restored.read(legacy,3) && restored.enabled,"v3 migra ativo");
+}
+
+// Orçamento de heap do quadro de Play com um corpo animado (Fox andando, 24
+// ossos): a mesma sequência que android_main roda por quadro. Mede a thread
+// de quem chama; --heap-trace do astra_desktop e AE_HEAP_TRACE=1 aqui mostram
+// os locais. O orçamento é o regime medido depois das correções de 12/2026.
+AE_TEST(frame_memory_play_frame_with_a_walking_skinned_character) {
+  const auto bytes = fixture("Fox.glb");
+  AE_EXPECT_TRUE(!bytes.empty(), "fixture Fox.glb");
+  EditorSession session;
+  DeformationPublisher gpu;
+  startSession(session, gpu);
+  EditorSession::ModelImportReport report;
+  AE_EXPECT_TRUE(session.importModel(bytes, "Fontes/Fox.glb", {}, report), report.diagnostic.c_str());
+  AE_EXPECT_TRUE(session.startPlay(), "Play");
+  session.update();
+  std::vector<renderer::MapDrawState> draws;
+  std::vector<renderer::SceneLight> lights;
+  std::vector<renderer::SceneEnvironmentVolume> volumes;
+  std::vector<renderer::SceneReflectionProbe> probes;
+  const auto frame = [&] {
+    session.advanceClock(1.0f / 60.0f);
+    return session.extractPlayMap(draws) && session.extractLights(lights) &&
+           session.extractEnvironmentVolumes(volumes) && session.extractReflectionProbes(probes);
+  };
+  for (int warm = 0; warm < 30; ++warm) AE_EXPECT_TRUE(frame(), "aquece");
+  const bool trace = std::getenv("AE_HEAP_TRACE") != nullptr;
+  constexpr int Frames = 60;
+  if (trace) platform::heap::setTracing(true);
+  const auto before = platform::heap::threadSnapshot();
+  for (int i = 0; i < Frames; ++i) AE_EXPECT_TRUE(frame(), "quadro");
+  const auto after = platform::heap::threadSnapshot();
+  if (trace) platform::heap::printTopSites(4096, Frames);
+  const auto *skinned = [&]() -> const renderer::MapDrawState * {
+    for (const auto &draw : draws) if (draw.skinPalette) return &draw;
+    return nullptr;
+  }();
+  AE_EXPECT_TRUE(skinned != nullptr, "o corpo publica paleta no Play");
+  const double allocations = static_cast<double>(after.allocations - before.allocations) / Frames;
+  const double kib = static_cast<double>(after.bytes - before.bytes) / Frames / 1024.0;
+  std::printf("FRAME_MEMORY play+skin: %zu desenhos, %.1f alocações/quadro, %.1f KiB/quadro\n", draws.size(),
+              allocations, kib);
+  // Orçamento travado no valor medido em 2026-12-10 (era 99 antes da rodada de memória). Só pode baixar.
+  AE_EXPECT_TRUE(allocations <= 3.0, "quadro de Play com personagem fica no orçamento de 3 alocações/quadro");
 }

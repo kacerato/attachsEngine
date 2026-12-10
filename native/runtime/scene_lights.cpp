@@ -1,4 +1,5 @@
 #include "runtime/scene_lights.h"
+#include "core/scratch_vector.h"
 #include "runtime/scene_components.h"
 #include "runtime/transform_math.h"
 #include "scene/light.h"
@@ -27,7 +28,7 @@ void sceneLightValues(const scene::Light &light, renderer::SceneLight &entry) {
 }
 
 bool collectSceneLights(const SceneGraph &graph, std::vector<renderer::SceneLight> &out, double sceneSeconds) {
-  std::vector<ObjectId> ids;
+  ScratchVector<ObjectId> idsScratch; auto &ids=*idsScratch;
   graph.collectSubtree(graph.root(), ids);
   std::vector<renderer::SceneLight> collected;
   // Fonte do sol: as Configurações de iluminação da cena (a primeira na ordem

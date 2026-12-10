@@ -13,8 +13,8 @@ Ver `docs/PLANO-ENGINE-MOBILE.md` para o plano completo.
 
 ## 2. Linguagens e fronteira
 
-- **C#** (net8.0, `LangVersion` 12): engine, editor, gameplay, ferramentas. ~85% do código.
-- **C++20**: apenas RHI Vulkan, física, áudio, codecs, geometria pesada, alocadores.
+- **C#** (net8.0, `LangVersion` 12): scripting de jogo, núcleo gerenciado, ferramentas (~39 mil linhas em `managed/`, 12/2026).
+- **C++20**: renderer, RHI Vulkan, editor, runtime de cena, física, áudio, codecs, importadores (~247 mil linhas em `native/` fora de `third_party/`, 12/2026). A antiga marca "~85% C#" não vale mais: as regras de memória abaixo valem igualmente para o nativo.
 - A fronteira só transporta tipos **blittable**. Nada de `string`, nada de marshalling.
 - Chamadas nativas são sempre **em lote**. Orçamento: 200 chamadas nativas por frame.
 
@@ -22,12 +22,13 @@ Ver `docs/PLANO-ENGINE-MOBILE.md` para o plano completo.
 
 | Regra | Como se manifesta no código |
 |---|---|
+| **Zero alocação de heap no caminho de frame (nativo)** | Em regime, o quadro não chama `new`/`malloc`. Listas temporárias: `ae::ScratchVector<T>` (`core/scratch_vector.h`). Saídas por quadro: parâmetro `std::vector<T>&` reaproveitado (nunca retornar vetor por valor nem `out = std::move(novo)`). Buffers compartilhados por quadro (`shared_ptr<const …>`): pool reciclado quando `use_count()==1`. Nada de `unordered_map`/`set` refeito por quadro, `stable_sort`, `std::function` com captura grande ou `std::string` montada |
 | **Zero alocação de GC no caminho de frame** | `struct` em vez de `class`, `Span<T>`, `stackalloc`, pools, arenas. Sem LINQ, sem lambdas capturantes, sem `foreach` sobre interface, sem boxing, sem concatenação de string |
 | **Dados contíguos** | Arrays de struct, não arrays de referência. Iteração linear |
 | **Sem trabalho por objeto na CPU quente** | Preferir loops sobre spans a chamadas virtuais por entidade |
 | **Nada bloqueia a thread principal por > 100 ms** | Trabalho pesado vai para job |
 
-Todo caminho quente novo deve vir acompanhado de um teste `Assert.NoAlloc`.
+Todo caminho quente novo deve vir acompanhado de um teste `Assert.NoAlloc` (C#) ou, no nativo, de um teste que meça `platform::heap::threadSnapshot()` antes e depois de vários quadros em regime (ver `tests/native/test_frame_memory.cpp`). Para achar quem aloca: `astra_desktop --heap-trace N` ou `AE_HEAP_TRACE=1` no teste. Para corrupção (uso após liberar, estouro): configurar com `-DAETHER_SANITIZE=address,undefined`.
 
 ## 4. Estilo
 

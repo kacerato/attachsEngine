@@ -94,6 +94,17 @@ if(AETHER_PHYSICS_DETERMINISTIC)
   # (não introduzem a mesma divergência de resultado que FMA/AVX2 introduzem) e o Jolt não
   # documenta incompatibilidade deles com CROSS_PLATFORM_DETERMINISTIC.
 endif()
+# Diagnóstico de memória (12/2026): -DAETHER_SANITIZE=address,undefined liga
+# ASan/UBSan em toda a árvore, terceiros inclusive, para pegar uso depois de
+# liberar, estouro de buffer e vazamento nos testes nativos e no astra_desktop.
+# Não é para o APK: custa ~2x de CPU e memória. Vazio = desligado.
+set(AETHER_SANITIZE "" CACHE STRING "Sanitizers do clang/gcc (ex.: address,undefined); vazio desliga")
+if(AETHER_SANITIZE AND NOT ANDROID)
+  add_compile_options(-fsanitize=${AETHER_SANITIZE} -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=${AETHER_SANITIZE})
+  message(STATUS "Sanitizers ligados: ${AETHER_SANITIZE}")
+endif()
+
 add_subdirectory(third_party/JoltPhysics/Build EXCLUDE_FROM_ALL)
 
 # Exception-enabled boundary for offline authoring. Pinned upstream header is
@@ -857,6 +868,8 @@ if(NOT ANDROID)
     add_executable(astra_desktop
       platform/desktop/desktop_main.cpp
       platform/desktop/desktop_window.cpp
+      # Substitui new/delete globais: mede alocações por quadro (--heap-trace).
+      platform/heap_counter.cpp
     )
     # aether_rhi repetido antes do loader: o ld do GNU (MinGW) resolve arquivos
     # em uma passada e só aether_render/aether_rhi chamam vk*.
@@ -864,6 +877,8 @@ if(NOT ANDROID)
     if(WIN32)
       target_compile_definitions(astra_desktop PRIVATE VK_USE_PLATFORM_WIN32_KHR UNICODE _UNICODE)
       target_link_libraries(astra_desktop PRIVATE user32)
+    else()
+      target_link_libraries(astra_desktop PRIVATE ${CMAKE_DL_LIBS})
     endif()
     message(STATUS "astra_desktop: loader Vulkan ${AETHER_VULKAN_LIBRARY}")
   else()
@@ -1090,6 +1105,9 @@ if(NOT ANDROID)
     ../tests/native/test_game_services.cpp
     ../tests/native/test_play_scenes.cpp
     ../tests/native/test_editor_map_scene.cpp
+    ../tests/native/test_frame_memory.cpp
+    # Conta new/delete por thread: orçamento de heap por quadro nos testes.
+    platform/heap_counter.cpp
     ../tests/native/test_highlevel_example_games.cpp
     ../tests/native/test_scene_components.cpp
     ../tests/native/test_curve3d.cpp
