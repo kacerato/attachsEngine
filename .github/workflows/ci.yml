@@ -112,6 +112,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          # O padrão do v3 instala o pacote 'tools', que o SDK atual não tem mais
+          # (sdkmanager sai com 1). Só platform-tools; o NDK vem no passo seguinte.
+          packages: 'platform-tools'
       - name: Instalar NDK pinado para obter headers Vulkan reproduzíveis
         run: sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
       - name: Preparar somente a árvore vulkan/ sem misturar libc Android ao host
@@ -152,6 +156,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          # O padrão do v3 instala o pacote 'tools', que o SDK atual não tem mais
+          # (sdkmanager sai com 1). Só platform-tools; o NDK vem no passo seguinte.
+          packages: 'platform-tools'
       - name: Instalar NDK pinado para obter headers Vulkan reproduzíveis
         run: sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
       - name: Preparar somente a árvore vulkan/ sem misturar libc Android ao host
@@ -194,6 +202,8 @@ jobs:
           java-version: "17"
       - name: Configurar Android SDK/NDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Instalar NDK pinado
         run: sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
       - name: Verificar shaders embutidos contra GLSL e NDK pinado
@@ -254,6 +264,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          # O padrão do v3 instala o pacote 'tools', que o SDK atual não tem mais
+          # (sdkmanager sai com 1). Só platform-tools; o NDK vem no passo seguinte.
+          packages: 'platform-tools'
       - name: Instalar NDK pinado para obter headers Vulkan reproduzíveis
         run: sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
       - name: Preparar somente a árvore vulkan/ sem misturar libc Android ao host
@@ -306,6 +320,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          # O padrão do v3 instala o pacote 'tools', que o SDK atual não tem mais
+          # (sdkmanager sai com 1). Só platform-tools; o NDK vem no passo seguinte.
+          packages: 'platform-tools'
       - name: Instalar NDK pinado para obter headers Vulkan reproduzíveis
         run: sdkmanager --install "ndk;${{ env.NDK_VERSION }}"
       - name: Preparar somente a árvore vulkan/ sem misturar libc Android ao host
