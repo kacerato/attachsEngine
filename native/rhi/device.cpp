@@ -1116,8 +1116,10 @@ bool VulkanDevice::initializeDevice(VkSurfaceKHR presentationSurface, bool allow
   deviceFeatures_ = DeviceFeatures{};
   deviceFeatures_.vendorId = deviceProperties.vendorID;
   deviceFeatures_.deviceId = deviceProperties.deviceID;
-  std::strncpy(deviceFeatures_.deviceName.data(), deviceProperties.deviceName,
-               deviceFeatures_.deviceName.size() - 1);
+  // Cópia limitada com o NUL garantido pelo zero do DeviceFeatures{}: strncpy
+  // disparava -Wstringop-truncation no GCC (o nome pode ocupar 255 bytes).
+  std::memcpy(deviceFeatures_.deviceName.data(), deviceProperties.deviceName,
+              strnlen(deviceProperties.deviceName, deviceFeatures_.deviceName.size() - 1));
   deviceFeatures_.vulkan1_3 = apiVersion_ >= VK_API_VERSION_1_3;
   deviceFeatures_.descriptorIndexing = descriptorIndexingExtensionSupported;
   deviceFeatures_.bindlessNonUniformIndexing = bindlessSupported;

@@ -315,7 +315,7 @@ bool InstancedRenderer::recordTemporalUpscale(const platform::FreeCameraState &c
                  exposureImageInitialized_?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED,
                  VK_IMAGE_LAYOUT_GENERAL,
                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                 exposureImageInitialized_?VK_ACCESS_SHADER_READ_BIT:0u,
+                 exposureImageInitialized_?VkAccessFlags{VK_ACCESS_SHADER_READ_BIT}:0u,
                  VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
     vkCmdBindPipeline(commandBuffer_,VK_PIPELINE_BIND_POINT_COMPUTE,exposureExportPipeline_);
     vkCmdBindDescriptorSets(commandBuffer_,VK_PIPELINE_BIND_POINT_COMPUTE,exposureExportLayout_,0,1,

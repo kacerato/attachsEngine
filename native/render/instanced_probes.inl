@@ -331,7 +331,7 @@ bool InstancedRenderer::ensureProbeCaptureTarget(u32 size) {
   depth.format = depthFormat_;
   depth.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
   if (waterSubpassActive_) depth.usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
-  depth.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | (hasStencil(depthFormat_) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0u);
+  depth.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | (hasStencil(depthFormat_) ? VkImageAspectFlags{VK_IMAGE_ASPECT_STENCIL_BIT} : 0u);
   depth.memoryClass = rhi::MemoryClass::RenderTarget;
   if (!memoryAllocator_->createImage(depth, &probeCaptureDepth_)) return false;
   if (temporalMasksActive_) {

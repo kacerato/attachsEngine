@@ -350,7 +350,7 @@ bool formatSupportsDepthAttachment(VkPhysicalDevice physicalDevice, VkFormat for
   VkFormatProperties properties{};
   vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
   const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT |
-      (requireSampling ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0u);
+      (requireSampling ? VkFormatFeatureFlags{VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT} : 0u);
   return (properties.optimalTilingFeatures & required) == required;
 }
 
@@ -3973,9 +3973,9 @@ bool InstancedRenderer::createDepthImage() {
   desc.height = renderTargetHeight();
   desc.format = depthFormat_;
   desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
-               (frameAttachmentPolicy_.depthSampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0u) |
+               (frameAttachmentPolicy_.depthSampled ? VkImageUsageFlags{VK_IMAGE_USAGE_SAMPLED_BIT} : 0u) |
                (frameAttachmentPolicy_.depthInputAttachment
-                    ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0u);
+                    ? VkImageUsageFlags{VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT} : 0u);
   desc.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
   if (hasStencil(depthFormat_)) desc.aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
   desc.memoryClass = rhi::MemoryClass::RenderTarget;
@@ -4322,7 +4322,7 @@ bool InstancedRenderer::createHzbResources() {
     imageDesc.usage = VK_IMAGE_USAGE_SAMPLED_BIT |
         (hzbComputeActive_ ? VK_IMAGE_USAGE_STORAGE_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) |
         ((!hzbComputeActive_ || hzbComputeReadbackValidationEnabled_)
-             ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u);
+             ? VkImageUsageFlags{VK_IMAGE_USAGE_TRANSFER_SRC_BIT} : 0u);
     imageDesc.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     imageDesc.memoryClass = rhi::MemoryClass::RenderTarget;
     if (!memoryAllocator_->createImage(imageDesc, &resources.image)) return false;

@@ -91,11 +91,19 @@ ReflectionProbeBlend blendReflectionProbes(std::span<const SceneReflectionProbe>
     if (w > 0) candidates[count++] = {i, w};
   }
   if (!count) return result;
-  std::sort(candidates.begin(), candidates.begin() + count, [&](const Candidate &a, const Candidate &b) {
+  const auto before = [&](const Candidate &a, const Candidate &b) {
     const auto &pa = frame[a.layer], &pb = frame[b.layer];
     if (pa.importance != pb.importance) return pa.importance > pb.importance;
     return pa.volume() < pb.volume();
-  });
+  };
+  // Inserção: no máximo MaximumFrameReflectionProbes (8) candidatas. O std::sort
+  // dava falso positivo de -Warray-bounds no GCC 16 (caminho do heapsort).
+  for (u32 i = 1; i < count; ++i) {
+    const Candidate item = candidates[i];
+    u32 j = i;
+    for (; j > 0 && before(item, candidates[j - 1]); --j) candidates[j] = candidates[j - 1];
+    candidates[j] = item;
+  }
   const Candidate &top = candidates[0];
   result.first = top.layer;
   if (usage == ReflectionProbeUsage::Simple) {

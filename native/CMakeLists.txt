@@ -890,6 +890,12 @@ if(NOT ANDROID)
       platform/desktop/desktop_window.cpp
       # Substitui new/delete globais: mede alocações por quadro (--heap-trace).
       platform/heap_counter.cpp
+      # ParticleSystem::read/write são virtuais inline (scene/particle_system.h):
+      # a unidade que emite a vtable referencia AssetGuid::parse/text. O clang
+      # com LTO descartava a vtable sem uso; o ld do GNU (MinGW/GCC) não, e o
+      # link falhava. Compilado aqui, como no aether_component_contract_probe,
+      # para não arrastar os importadores de aether_assets.
+      resources/asset_registry.cpp
     )
     # aether_rhi repetido antes do loader: o ld do GNU (MinGW) resolve arquivos
     # em uma passada e só aether_render/aether_rhi chamam vk*.
@@ -904,7 +910,10 @@ if(NOT ANDROID)
     target_include_directories(aether_gpu_tests PRIVATE ../tests/native)
     target_link_libraries(aether_gpu_tests PRIVATE aether_rhi ${AETHER_VULKAN_LIBRARY})
     if(WIN32)
-      target_compile_definitions(astra_desktop PRIVATE VK_USE_PLATFORM_WIN32_KHR UNICODE _UNICODE)
+      # Windows 10 1607+: SetProcessDpiAwarenessContext. O MinGW-w64 do GCC
+      # (WinLibs) declara _WIN32_WINNT antigo por padrão e esconde a função.
+      target_compile_definitions(astra_desktop PRIVATE VK_USE_PLATFORM_WIN32_KHR UNICODE _UNICODE
+                                 _WIN32_WINNT=0x0A00 WINVER=0x0A00)
       target_link_libraries(astra_desktop PRIVATE user32)
     else()
       target_link_libraries(astra_desktop PRIVATE ${CMAKE_DL_LIBS})
